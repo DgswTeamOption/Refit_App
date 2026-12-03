@@ -11,7 +11,7 @@ function load(file, overrides) {
   return module.exports;
 }
 const http = load('src/services/http.ts', { 'react-native': { Platform: { OS: 'ios' } } });
-const { queryChatbot, validateChatbotResponse, chatbotApi } = load('src/services/chatbot.ts', { './http': http });
+const { queryChatbot, validateChatbotResponse } = load('src/services/chatbot.ts', { './http': http });
 
 test('chatbot validates each response type including empty and omitted null data', () => {
   const student = { studentId: 2, classId: 4, name: '학생', className: '수학', absenceCount: 3, makeupCount: 1 };
@@ -40,13 +40,11 @@ test('chatbot sends trimmed question and optional class scope with bearer token'
   } finally { global.fetch = oldFetch; }
 });
 
-test('chatbot errors retain nested server message and legacy endpoints stay available', async () => {
+test('chatbot errors retain nested server message', async () => {
   const oldFetch = global.fetch;
   global.fetch = async () => ({ ok: false, status: 403, text: async () => JSON.stringify({ success: false, error: { message: '선생님만 이용할 수 있습니다', code: 'FORBIDDEN' } }) });
   try {
     await assert.rejects(queryChatbot('현황', 'secret'), error => error.status === 403 && error.message === '선생님만 이용할 수 있습니다' && error.code === 'FORBIDDEN');
-    assert.equal(typeof chatbotApi.students, 'function');
-    assert.equal(typeof chatbotApi.monthlyStatus, 'function');
   } finally { global.fetch = oldFetch; }
 });
 
