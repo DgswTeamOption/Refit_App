@@ -7,8 +7,8 @@ dayjs.extend(customParseFormat);
 export type NfcAttendanceChoice = { key: string; scheduleId: number; label: string };
 
 export function validateNfcMakeups(value: unknown, classId: number, studentId: number): Makeup[] {
-  if (!Array.isArray(value) || !value.every(item => item && typeof item === 'object' && Number.isSafeInteger(item.id) && item.id > 0 && item.class_id === classId && item.student_id === studentId && Number.isSafeInteger(item.schedule_id) && item.schedule_id > 0 && [0, 1, 2, 3].includes(item.approval_status) && typeof item.makeup_time === 'string' && dayjs(item.makeup_time, 'YYYY-MM-DDTHH:mm:ss', true).isValid())) throw new Error('보강 일정을 확인할 수 없어요.');
-  return value as Makeup[];
+  if (!Array.isArray(value) || !value.every(item => item && typeof item === 'object' && Number.isSafeInteger(item.id) && item.id > 0 && item.class_id === classId && Number.isSafeInteger(item.student_id) && item.student_id > 0 && Number.isSafeInteger(item.schedule_id) && item.schedule_id > 0 && [0, 1, 2, 3].includes(item.approval_status) && typeof item.makeup_time === 'string' && dayjs(item.makeup_time, 'YYYY-MM-DDTHH:mm:ss', true).isValid())) throw new Error('보강 일정을 확인할 수 없어요.');
+  return (value as Makeup[]).filter(item => item.student_id === studentId);
 }
 
 export function nfcAttendanceChoices(schedules: Schedule[], makeups: Makeup[], classId: number, studentId: number, now = new Date()): NfcAttendanceChoice[] {

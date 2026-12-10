@@ -43,9 +43,9 @@ export function NfcTags({ classId }: { classId: number }) {
   async function run(path: string, method: string, body?: object) {
     if (!token || working.current) return;
     working.current = true; setBusy(true);
-    try { await request(path, { method, ...(body ? jsonBody(body) : {}) }, token); await load(); }
+    try { await withRequestTimeout(signal => request(path, { method, ...(body ? jsonBody(body) : {}), signal }, token), 20000, () => new Error('처리 결과를 확인하지 못했어요. 목록을 확인한 뒤 다시 시도해주세요.')); }
     catch (e) { Alert.alert('처리 실패', e instanceof Error ? e.message : '다시 시도해주세요.'); }
-    finally { working.current = false; setBusy(false); }
+    finally { await load(); working.current = false; setBusy(false); }
   }
 
   async function linkedTag(): Promise<Tag | undefined> {
@@ -95,6 +95,28 @@ export function NfcTags({ classId }: { classId: number }) {
     finally { working.current = false; setBusy(false); }
   }
 
+  async function discardPending() {
+    if (!pending || !userId || working.current) return;
+    working.current = true; setBusy(true);
+    try {
+      await clearPendingNfcRegistration(userId, classId);
+      setPending(null); setPendingError('');
+      await load();
+    } catch (e) { setPendingError(e instanceof Error ? e.message : '등록 상태를 지우지 못했어요.'); }
+    finally { working.current = false; setBusy(false); }
+  }
+
+  async function recoverTag(tag: Tag) {
+    if (!userId || !tag.url || working.current || pending) return;
+    working.current = true; setBusy(true); setPendingError('');
+    try {
+      const item = parsePendingNfcRegistration(JSON.stringify({ id: tag.id, name: tag.name, url: tag.url, written: false }));
+      setPending(item);
+      await finishRegistration(item);
+    } catch (e) { setPendingError(e instanceof Error ? e.message : '태그 등록에 실패했어요.'); await load(); }
+    finally { working.current = false; setBusy(false); }
+  }
+
   return <View style={styles.container}>
     <Text style={styles.title}>NFC 태그 관리</Text>
     <Text style={styles.description}>이름을 입력하고 등록을 누른 뒤 휴대폰을 NFC 태그에 대주세요. 태그에 출석 주소를 기록하고 이 수업에 연결해요. 태그의 기존 내용은 덮어써집니다.</Text>
@@ -106,10 +128,11 @@ export function NfcTags({ classId }: { classId: number }) {
       <Text style={styles.description}>{pending.written ? '태그 기록이 끝났어요. 수업 연결을 완료해주세요.' : '태그에 기록할 차례예요. NFC 태그를 가까이 대주세요.'}</Text>
       <Text style={styles.warning}>등록이 끝날 때까지 이 태그를 보관해주세요. 안전한 저장에 실패했다면 앱을 종료하지 말고 다시 시도해주세요.</Text>
       <ActionButton busy={busy} label={pending.written ? '수업 연결 다시 시도' : '태그 기록 다시 시도'} onPress={() => void resume()} />
+      <ActionButton busy={busy} label="등록 중단" onPress={() => Alert.alert('등록을 중단할까요?', '서버에 발급된 태그와 실제 태그의 기록은 그대로 남아요. 목록에서 연결 상태를 확인해주세요.', [{ text: '계속 등록', style: 'cancel' }, { text: '중단', style: 'destructive', onPress: () => void discardPending() }])} />
       {scanning && Platform.OS !== 'android' && <Pressable accessibilityRole="button" onPress={() => scanController.current?.abort()} style={styles.cancel}><Text>태그 인식 취소</Text></Pressable>}
     </View> : <><TextInput value={name} onChangeText={setName} maxLength={50} placeholder="새 태그 이름" accessibilityLabel="새 태그 이름" style={styles.input} /><ActionButton busy={busy} disabled={!storageReady} label={busy ? '등록 중...' : 'NFC 태그 등록'} onPress={() => void create()} /></>}
     {tags.some(tag => tag.id !== pending?.id) && <Text style={styles.listHeading}>내 태그 · 다른 수업 포함</Text>}
-    {tags.filter(tag => tag.id !== pending?.id).map(tag => <View style={styles.card} key={tag.id}><Text style={styles.title}>{tag.name} · {tag.is_active ? '활성' : '비활성'}</Text><Text style={styles.description}>{tag.class_id === classId ? '이 수업에 연결됨' : tag.class_id ? `다른 수업에 연결됨 · 수업 #${tag.class_id}` : '연결된 수업 없음'}</Text>{tag.class_id === classId ? <ActionButton busy={busy} label="연결 해제" onPress={() => void run(`/api/class/nfc/${classId}`, 'DELETE')} /> : !tag.class_id ? <ActionButton busy={busy} label="이 수업에 연결" onPress={() => void run(`/api/class/nfc/${classId}`, 'POST', { tag_id: tag.id })} /> : null}<ActionButton busy={busy} label={tag.is_active ? '비활성화' : '활성화'} onPress={() => void run(`/api/class/nfc/tags/${tag.id}`, 'PATCH', { is_active: !tag.is_active })} />{!tag.class_id && <ActionButton busy={busy} label="태그 삭제" onPress={() => Alert.alert('태그를 삭제할까요?', '', [{ text: '취소' }, { text: '삭제', style: 'destructive', onPress: () => void run(`/api/class/nfc/tags/${tag.id}`, 'DELETE') }])} />}</View>)}
+    {tags.filter(tag => tag.id !== pending?.id).map(tag => <View style={styles.card} key={tag.id}><Text style={styles.title}>{tag.name} · {tag.is_active ? '활성' : '비활성'}</Text><Text style={styles.description}>{tag.class_id === classId ? '이 수업에 연결됨' : tag.class_id ? `다른 수업에 연결됨 · 수업 #${tag.class_id}` : '연결된 수업 없음'}</Text>{tag.class_id === classId ? <ActionButton busy={busy} label="연결 해제" onPress={() => void run(`/api/class/nfc/${classId}`, 'DELETE')} /> : !tag.class_id ? <><ActionButton busy={busy} disabled={!storageReady || !!pending} label="태그 기록 후 연결" onPress={() => tag.url ? void recoverTag(tag) : Alert.alert('태그 주소를 확인할 수 없어요', '서버에서 이 태그의 기록 주소를 제공하지 않았어요. 기록되지 않은 태그라면 삭제 후 새로 등록해주세요. 이미 기록한 태그라면 기존 태그 연결을 선택하세요.')} /><ActionButton busy={busy} disabled={!!pending} label="기존 태그 연결" onPress={() => Alert.alert('이미 기록된 태그인가요?', '이 태그에 해당 출석 주소가 기록되어 있는지 확인한 뒤 연결해주세요. 주소가 없으면 출석할 수 없어요.', [{ text: '취소', style: 'cancel' }, { text: '확인 후 연결', onPress: () => void run(`/api/class/nfc/${classId}`, 'POST', { tag_id: tag.id }) }])} /></> : null}<ActionButton busy={busy} label={tag.is_active ? '비활성화' : '활성화'} onPress={() => void run(`/api/class/nfc/tags/${tag.id}`, 'PATCH', { is_active: !tag.is_active })} />{!tag.class_id && <ActionButton busy={busy} label="태그 삭제" onPress={() => Alert.alert('태그를 삭제할까요?', '', [{ text: '취소' }, { text: '삭제', style: 'destructive', onPress: () => void run(`/api/class/nfc/tags/${tag.id}`, 'DELETE') }])} />}</View>)}
     {Platform.OS === 'android' && <Modal visible={scanning} transparent animationType="fade" onRequestClose={() => scanController.current?.abort()}><View style={styles.overlay}><View style={styles.scanDialog}><ActivityIndicator size="large" color="#0099ff" /><Text style={styles.scanTitle}>NFC 태그를 대주세요</Text><Text style={styles.scanDescription}>휴대폰 뒷면을 태그에 가까이 대고 등록이 끝날 때까지 잠시 유지해주세요.</Text><Pressable accessibilityRole="button" onPress={() => scanController.current?.abort()} style={styles.scanCancel}><Text style={styles.scanCancelText}>취소</Text></Pressable></View></View></Modal>}
   </View>;
 }

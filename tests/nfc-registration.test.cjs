@@ -118,8 +118,31 @@ test('attendance offers only the student’s regular and approved makeup session
   assert.deepEqual(choices.map(item => item.scheduleId), [10, 11]);
   assert.match(choices[1].label, /보강 수업.*17:00.*18:00/);
   assert.throws(() => validateNfcMakeups([null], 1, 7), /확인할 수 없어요/);
-  assert.throws(() => validateNfcMakeups([makeups[2]], 1, 7), /확인할 수 없어요/);
+  assert.deepEqual(validateNfcMakeups([makeups[2]], 1, 7), []);
+  assert.deepEqual(validateNfcMakeups(makeups, 1, 7), makeups.slice(0, 2));
   assert.deepEqual(validateNfcMakeups(makeups.slice(0, 2), 1, 7), makeups.slice(0, 2));
+});
+
+test('a stalled NFC write reports an uncertain result and releases the reader', async () => {
+  const { service, calls, manager } = nativeFixture();
+  manager.ndefHandler.writeNdefMessage = () => new Promise(() => {});
+  const original = global.setTimeout;
+  global.setTimeout = (fn, ms, ...args) => original(fn, ms === 15000 ? 5 : ms, ...args);
+  try {
+    await assert.rejects(service.writeAttendanceUrl('https://refit.team/nfc/attendance?token=abc'), /기록 결과를 확인하지 못했어요/);
+    assert.equal(calls.at(-1), 'cancel');
+  } finally { global.setTimeout = original; }
+});
+
+test('a stalled NFC read reports an error and releases the reader', async () => {
+  const { service, calls, manager } = nativeFixture();
+  manager.getTag = () => new Promise(() => {});
+  const original = global.setTimeout;
+  global.setTimeout = (fn, ms, ...args) => original(fn, ms === 15000 ? 5 : ms, ...args);
+  try {
+    await assert.rejects(service.readAttendanceToken(), /읽기가 지연/);
+    assert.equal(calls.at(-1), 'cancel');
+  } finally { global.setTimeout = original; }
 });
 
 test('issued registration survives restart and is isolated by teacher and class', async () => {

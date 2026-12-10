@@ -1,5 +1,18 @@
 import { Platform } from 'react-native';
 
+async function nfcStep<T>(operation: Promise<T>, ms: number, message: string, signal?: AbortSignal): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: (() => void) | undefined;
+  const interrupted = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+    cancel = () => reject(new Error('태그 인식을 취소했어요.'));
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
+  });
+  try { return await Promise.race([operation, interrupted]); }
+  finally { if (timer) clearTimeout(timer); if (cancel) signal?.removeEventListener('abort', cancel); }
+}
+
 export async function checkNfcWriteSupport(): Promise<void> {
   const nfc = await import('react-native-nfc-manager').catch(() => null);
   if (!nfc) throw new Error('NFC는 NFC 기능이 포함된 개발 빌드에서 사용할 수 있어요.');
@@ -29,20 +42,20 @@ export async function writeAttendanceUrl(url: string, signal?: AbortSignal): Pro
     const tech = Platform.OS === 'android' ? [NfcTech.Ndef, NfcTech.NdefFormatable] : NfcTech.Ndef;
     const options = Platform.OS === 'android' ? { isReaderModeEnabled: true, readerModeFlags: NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V } : { alertMessage: '등록할 NFC 태그에 아이폰 윗부분을 가까이 대주세요.' };
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('태그를 찾지 못했어요. 휴대폰 뒷면에 태그를 다시 대주세요.')), 30000); });
-    const detected = await Promise.race([manager.requestTechnology(tech, options), timeout]);
+    const detected = await nfcStep(Promise.race([manager.requestTechnology(tech, options), timeout]), 30000, '태그를 찾지 못했어요. 다시 시도해주세요.', signal);
     clearTimeout(timer);
     timer = undefined;
     checkCancelled();
     if (Platform.OS === 'android' && !detected) throw new Error('이 NFC 태그에는 출석 주소를 기록할 수 없어요.');
     if (Platform.OS === 'android' && detected === NfcTech.NdefFormatable) {
-      await manager.ndefFormatableHandlerAndroid.formatNdef(bytes);
+      await nfcStep(manager.ndefFormatableHandlerAndroid.formatNdef(bytes), 15000, '태그 기록 결과를 확인하지 못했어요. 같은 태그로 다시 시도해주세요.', signal);
       return;
     }
-    const status = await manager.ndefHandler.getNdefStatus();
+    const status = await nfcStep(manager.ndefHandler.getNdefStatus(), 15000, '태그 상태 확인이 지연됐어요. 태그를 다시 대주세요.', signal);
     checkCancelled();
     if (status.status !== NdefStatus.ReadWrite) throw new Error('쓰기 가능한 NFC 태그가 아니에요.');
     if (status.capacity < bytes.length) throw new Error('태그의 저장 공간이 부족해요.');
-    await manager.ndefHandler.writeNdefMessage(bytes);
+    await nfcStep(manager.ndefHandler.writeNdefMessage(bytes), 15000, '태그 기록 결과를 확인하지 못했어요. 같은 태그로 다시 시도해주세요.', signal);
     if (Platform.OS === 'ios') await manager.setAlertMessageIOS('태그에 출석 주소를 기록했어요.').catch(() => {});
   } catch (error) {
     if (signal?.aborted) throw new Error('태그 인식을 취소했어요. 다시 시도할 수 있어요.');
@@ -72,11 +85,11 @@ export async function readAttendanceToken(signal?: AbortSignal): Promise<string>
     requested = true;
     const options = Platform.OS === 'android' ? { isReaderModeEnabled: true, readerModeFlags: NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V } : { alertMessage: '출석 태그에 아이폰 윗부분을 가까이 대주세요.' };
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('태그를 찾지 못했어요. 다시 시도해주세요.')), 30000); });
-    const detected = await Promise.race([NfcManager.requestTechnology(NfcTech.Ndef, options), timeout]);
+    const detected = await nfcStep(Promise.race([NfcManager.requestTechnology(NfcTech.Ndef, options), timeout]), 30000, '태그를 찾지 못했어요. 다시 시도해주세요.', signal);
     clearTimeout(timer); timer = undefined;
     checkCancelled();
     if (Platform.OS === 'android' && !detected) throw new Error('출석 주소가 기록된 NFC 태그가 아니에요.');
-    const tag = await NfcManager.getTag();
+    const tag = await nfcStep(NfcManager.getTag(), 15000, '태그 읽기가 지연됐어요. 다시 시도해주세요.', signal);
     checkCancelled();
     for (const record of tag?.ndefMessage ?? []) {
       let value = '';
