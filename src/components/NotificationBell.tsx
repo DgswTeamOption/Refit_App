@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../auth/Session';
 import { mergeNotificationItems, notificationApi, validateNotificationPage } from '../services/notification';
@@ -17,6 +17,11 @@ export function NotificationBell({ items = [], actions }: { items?: Notification
   const token = session?.accessToken;
   const current = result?.token === token ? result : null;
   const visibleItems = session ? current?.items ?? [] : items;
+  useEffect(() => {
+    if (open && token) void load(0);
+    // Reload when a refresh changes the token while the panel is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
   async function load(page: number) {
     if (!token || inFlight.current === token) return;
     inFlight.current = token;

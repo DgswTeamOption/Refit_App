@@ -14,6 +14,7 @@ import { absenceApi, absenceStatusLabel, validateAbsenceList, type AbsenceListIt
 import { useSession } from '../auth/Session';
 import { useClasses, type RequestKind } from '../store/Classes';
 
+function localDate() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 export default function ClassPage() {
   const { name, classId, source } = useLocalSearchParams<{ name?: string; classId?: string; source?: string }>();
   const { session, localUser } = useSession();
@@ -23,6 +24,14 @@ export default function ClassPage() {
   const localId = source === 'server' ? undefined : id;
   const token = session?.accessToken;
   const studentId = session?.user.id;
+  const [today, setToday] = useState(localDate);
+  useEffect(() => {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = setTimeout(() => setToday(localDate()), midnight.getTime() - now.getTime() + 50);
+    return () => clearTimeout(timer);
+  }, [today]);
+  useFocusEffect(useCallback(() => { setToday(localDate()); }, []));
   const [absenceRevision, setAbsenceRevision] = useState(0);
   const [absenceResult, setAbsenceResult] = useState<{ token: string; id: number; teacher: boolean; revision: number; items?: AbsenceListItem[]; error?: string } | null>(null);
   useFocusEffect(useCallback(() => {
@@ -47,12 +56,11 @@ export default function ClassPage() {
       if (active) setServerHome({ token, id, name: data.name });
     }).catch(error => { if (active) setServerHome({ token, id, error: error instanceof Error ? error.message : '수업 정보를 불러오지 못했어요.' }); });
     return () => { active = false; };
-  }, [source, id, token]);
+  }, [source, id, token, today]);
   const currentHome = serverHome && serverHome.token === token && serverHome.id === id ? serverHome : null;
   const author = session?.user.name ?? localUser?.name ?? (teacher ? '선생님' : '학생');
   const { addNotice, updateNotice, removeNotice, addRequest, cancelRequest, addAvailability, updateAvailability, removeAvailability, markAllRead, setRequestStatus, markAttendance, addSchedule } = store;
   const { requestsOf, availabilityOf, membersOf, attendanceOf } = store;
-  const today = useMemo(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, []);
   const members = useMemo(() => localId === undefined ? [] : membersOf(localId), [localId, membersOf]);
   const attendance = useMemo(() => localId === undefined ? [] : attendanceOf(localId), [localId, attendanceOf]);
   const statusCell = (status: 'pending' | 'approved' | 'rejected') => status === 'approved' ? { label: '승인', tone: 'blue' as const } : status === 'rejected' ? { label: '거절', tone: 'red' as const } : { label: '대기 중', tone: 'neutral' as const };
@@ -61,7 +69,7 @@ export default function ClassPage() {
 
   const [featureRevision, setFeatureRevision] = useState(0);
   const [features, setFeatures] = useState<{ key: string; students: ClassStudent[]; notices: ServerNotice[]; attendance: Attendance[]; attendanceRows: AttendanceRow[]; stats: AttendanceStats[]; error?: string } | null>(null);
-  const featureKey = `${token}-${id}-${teacher}`;
+  const featureKey = `${token}-${id}-${teacher}-${today}`;
   useFocusEffect(useCallback(() => {
     if (source !== 'server' || !id || !token) return;
     void featureRevision;
@@ -163,7 +171,7 @@ export default function ClassPage() {
     notices={localId === undefined ? (serverFeatures?.notices ?? []).map(item => ({ id: String(item.noticeId), title: item.title, body: item.content, author: item.writerId === session?.user.id ? author : '선생님', dateLabel: item.createdAt, canEdit: item.writerId === session?.user.id })) : store.noticesOf(localId)} noticeActions={noticeActions}
     studentRequests={studentRequests} requestActions={requestActions} teacherRows={source === 'server' ? serverTeacherRows : teacherRows} serverDataUnavailable={localId === undefined} absenceStatus={absenceStatus} onRefreshAbsences={source === 'server' ? () => setAbsenceRevision(value => value + 1) : undefined} onRetryAbsences={currentAbsences?.error ? () => setAbsenceRevision(value => value + 1) : undefined}
     onTeacherAction={localId === undefined ? (source === 'server' && teacher && token ? async (tab, rowId, action) => {
-      if (tab === '출석' && (action === '출석' || action === '결석') && id) { try { await attendanceApi.set(id, Number(rowId), action === '출석' ? 'PRESENT' : 'ABSENT', token); } finally { refreshFeatures(); } return; }
+      if (tab === '출석' && (action === '출석' || action === '결석') && id) { if (today !== localDate()) { setToday(localDate()); throw new Error('날짜가 변경됐어요. 오늘의 출석 목록을 확인해주세요.'); } try { await attendanceApi.set(id, Number(rowId), action === '출석' ? 'PRESENT' : 'ABSENT', token); } finally { refreshFeatures(); } return; }
       if (tab !== '결석정보' || (action !== '승인' && action !== '거절')) throw new Error('해당 기능은 준비 중이에요.');
       const absenceId = Number(rowId);
       if (!Number.isSafeInteger(absenceId) || absenceId <= 0 || !currentAbsences?.items?.some(item => item.id === absenceId && item.class_id === id && item.status === 'PENDING')) throw new Error('대기 중인 결석 신청을 다시 확인해주세요.');
@@ -172,7 +180,7 @@ export default function ClassPage() {
     } : undefined) : (tab, rowId, action) => {
       if (tab === '보강설정' && action === '삭제') removeAvailability(localId, rowId);
       else if ((tab === '결석정보' || tab === '보강') && (action === '승인' || action === '거절')) setRequestStatus(localId, rowId, action === '승인' ? 'approved' : 'rejected');
-      else if (tab === '출석' && (action === '출석' || action === '결석')) markAttendance(localId, rowId, today, action === '출석' ? 'present' : 'absent');
+      else if (tab === '출석' && (action === '출석' || action === '결석')) { if (today !== localDate()) { setToday(localDate()); throw new Error('날짜가 변경됐어요. 오늘의 출석 목록을 확인해주세요.'); } markAttendance(localId, rowId, today, action === '출석' ? 'present' : 'absent'); }
     }}
     scheduleStudents={localId === undefined ? (serverFeatures?.students ?? []).map(student => ({ id: student.studentId, name: student.name })) : store.studentOptionsOf(localId)}
     localSchedules={localId === undefined ? undefined : store.schedulesOf(localId)}
