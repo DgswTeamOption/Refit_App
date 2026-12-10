@@ -12,7 +12,6 @@ const questions = [
   { question: '보강 신청은 어떻게 하나요?', answer: '수업의 보강 일정에서 선생님이 등록한 가능 시간을 확인하고 신청할 수 있어요. 승인 대기 중인 신청은 취소할 수 있어요.' },
   { question: '계정 정보를 수정하려면?', answer: '오른쪽 위 프로필 메뉴에서 정보 수정을 누른 뒤 내 정보 화면에서 정보를 변경해주세요.' },
 ];
-const clauses = ['제1조 목적', '제2조 서비스 이용', '제3조 개인정보의 수집 및 이용', '제4조 정보 보관 및 보호', '제5조 이용자의 권리'];
 
 export function PublicPage({ page }: { page: Page }) {
   const [expandedQuestion, setExpandedQuestion] = useState<string | null>(null);
@@ -31,9 +30,7 @@ export function PublicPage({ page }: { page: Page }) {
         <Text style={styles.faqHeading}>자주 묻는 질문</Text>
         {questions.map(item => <View key={item.question} style={styles.faqItem}><Pressable accessibilityRole="button" accessibilityState={{ expanded: expandedQuestion === item.question }} onPress={() => setExpandedQuestion(current => current === item.question ? null : item.question)} style={styles.question}><Image source={require('../../assets/figma/faq-item.svg')} style={StyleSheet.absoluteFill} contentFit="fill" /><Text style={styles.questionText}>{item.question}</Text><Text style={styles.chevron}>{expandedQuestion === item.question ? '⌃' : '⌄'}</Text></Pressable>{expandedQuestion === item.question && <View style={styles.answer}><Text style={styles.answerText}>{item.answer}</Text></View>}</View>)}
       </> : <>
-        <Text style={styles.date}>시행일 2026. 08. 01</Text>
-        <Image source={require('../../assets/figma/policy-divider.svg')} style={styles.divider} contentFit="fill" />
-        {clauses.map(clause => <View key={clause} style={styles.clause}><Text style={styles.clauseTitle}>{clause}</Text><Text style={styles.clauseDescription}>서비스 이용에 필요한 내용을 안내합니다.</Text><Image source={require('../../assets/figma/policy-row-divider.svg')} style={styles.clauseDivider} contentFit="fill" /></View>)}
+        <Text style={styles.description}>{page === 'terms' ? '이용약관' : '개인정보 처리방침'}을 준비하고 있어요.</Text>
       </>}
     </ScrollView>
   </SafeAreaView>;
