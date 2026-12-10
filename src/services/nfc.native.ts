@@ -31,7 +31,6 @@ export async function writeAttendanceUrl(url: string, signal?: AbortSignal): Pro
   checkCancelled();
   const bytes = Ndef.encodeMessage([Ndef.uriRecord(url)]);
   let requested = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let cancelling: Promise<void> | undefined;
   const stop = () => requested ? (cancelling ??= manager.cancelTechnologyRequest().catch(() => {})) : Promise.resolve();
   const cancel = () => { void stop(); };
@@ -41,10 +40,7 @@ export async function writeAttendanceUrl(url: string, signal?: AbortSignal): Pro
     requested = true;
     const tech = Platform.OS === 'android' ? [NfcTech.Ndef, NfcTech.NdefFormatable] : NfcTech.Ndef;
     const options = Platform.OS === 'android' ? { isReaderModeEnabled: true, readerModeFlags: NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V } : { alertMessage: '등록할 NFC 태그에 아이폰 윗부분을 가까이 대주세요.' };
-    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('태그를 찾지 못했어요. 휴대폰 뒷면에 태그를 다시 대주세요.')), 30000); });
-    const detected = await nfcStep(Promise.race([manager.requestTechnology(tech, options), timeout]), 30000, '태그를 찾지 못했어요. 다시 시도해주세요.', signal);
-    clearTimeout(timer);
-    timer = undefined;
+    const detected = await nfcStep(manager.requestTechnology(tech, options), 30000, '태그를 찾지 못했어요. 휴대폰 뒷면에 태그를 다시 대주세요.', signal);
     checkCancelled();
     if (Platform.OS === 'android' && !detected) throw new Error('이 NFC 태그에는 출석 주소를 기록할 수 없어요.');
     if (Platform.OS === 'android' && detected === NfcTech.NdefFormatable) {
@@ -60,13 +56,12 @@ export async function writeAttendanceUrl(url: string, signal?: AbortSignal): Pro
   } catch (error) {
     if (signal?.aborted) throw new Error('태그 인식을 취소했어요. 다시 시도할 수 있어요.');
     throw error;
-  } finally { if (timer) clearTimeout(timer); signal?.removeEventListener('abort', cancel); await stop(); }
+  } finally { signal?.removeEventListener('abort', cancel); await stop(); }
 }
 
 export async function readAttendanceToken(signal?: AbortSignal): Promise<string> {
   let requested = false;
   let NfcManager: typeof import('react-native-nfc-manager').default | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let cancelling: Promise<void> | undefined;
   const checkCancelled = () => { if (signal?.aborted) throw new Error('태그 인식을 취소했어요.'); };
   const stop = () => requested && NfcManager ? (cancelling ??= NfcManager.cancelTechnologyRequest().catch(() => {})) : Promise.resolve();
@@ -84,9 +79,7 @@ export async function readAttendanceToken(signal?: AbortSignal): Promise<string>
     signal?.addEventListener('abort', cancel, { once: true });
     requested = true;
     const options = Platform.OS === 'android' ? { isReaderModeEnabled: true, readerModeFlags: NfcAdapter.FLAG_READER_NFC_A | NfcAdapter.FLAG_READER_NFC_B | NfcAdapter.FLAG_READER_NFC_F | NfcAdapter.FLAG_READER_NFC_V } : { alertMessage: '출석 태그에 아이폰 윗부분을 가까이 대주세요.' };
-    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('태그를 찾지 못했어요. 다시 시도해주세요.')), 30000); });
-    const detected = await nfcStep(Promise.race([NfcManager.requestTechnology(NfcTech.Ndef, options), timeout]), 30000, '태그를 찾지 못했어요. 다시 시도해주세요.', signal);
-    clearTimeout(timer); timer = undefined;
+    const detected = await nfcStep(NfcManager.requestTechnology(NfcTech.Ndef, options), 30000, '태그를 찾지 못했어요. 다시 시도해주세요.', signal);
     checkCancelled();
     if (Platform.OS === 'android' && !detected) throw new Error('출석 주소가 기록된 NFC 태그가 아니에요.');
     const tag = await nfcStep(NfcManager.getTag(), 15000, '태그 읽기가 지연됐어요. 다시 시도해주세요.', signal);
@@ -102,5 +95,5 @@ export async function readAttendanceToken(signal?: AbortSignal): Promise<string>
   } catch (error) {
     if (signal?.aborted) throw new Error('태그 인식을 취소했어요.');
     throw error;
-  } finally { if (timer) clearTimeout(timer); signal?.removeEventListener('abort', cancel); await stop(); }
+  } finally { signal?.removeEventListener('abort', cancel); await stop(); }
 }
