@@ -15,15 +15,15 @@ const headings: Record<TeacherTab, string[]> = {
   보강: ['학생', '날짜/시간', '상태'],
   보강설정: ['날짜', '시간', '관리'],
 };
-export function TeacherManagement({ tab, addingAvailability, onAvailabilityChange, rows = [], availability = [], onAction, onSaveAvailability, dataUnavailable = false, emptyOverride, onRetry }: { dataUnavailable?: boolean; emptyOverride?: string; onRetry?: () => void; tab: TeacherTab; addingAvailability: boolean; onAvailabilityChange: (active: boolean) => void; rows?: TeacherRow[]; availability?: AvailabilityItem[]; onAction?: TeacherAction; onSaveAvailability?: (input: AvailabilityInput, id?: string) => Promise<void> }) {
+export function TeacherManagement({ today, tab, addingAvailability, onAvailabilityChange, rows = [], availability = [], onAction, onSaveAvailability, dataUnavailable = false, emptyOverride, onRetry }: { today: string; dataUnavailable?: boolean; emptyOverride?: string; onRetry?: () => void; tab: TeacherTab; addingAvailability: boolean; onAvailabilityChange: (active: boolean) => void; rows?: TeacherRow[]; availability?: AvailabilityItem[]; onAction?: TeacherAction; onSaveAvailability?: (input: AvailabilityInput, id?: string) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [dateValue, setDateValue] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [editingId, setEditingId] = useState<string>();
-  const [today] = useState(() => new Date());
-  const date = `${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일`;
+  const dateValueForHeading = parseServerDate(`${today} 00:00:00`);
+  const date = dateValueForHeading.isValid() ? dateValueForHeading.format('YYYY년 M월 D일') : today;
   async function saveAvailability() {
     const start = parseServerDate(`${dateValue} ${startTime}:00`);
     const end = parseServerDate(`${dateValue} ${endTime}:00`);
