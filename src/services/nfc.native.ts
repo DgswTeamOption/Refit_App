@@ -85,11 +85,15 @@ export async function readAttendanceToken(signal?: AbortSignal): Promise<string>
     const tag = await nfcStep(NfcManager.getTag(), 15000, '태그 읽기가 지연됐어요. 다시 시도해주세요.', signal);
     checkCancelled();
     for (const record of tag?.ndefMessage ?? []) {
-      let value = '';
-      if (Ndef.isType(record, Ndef.TNF_WELL_KNOWN, Ndef.RTD_TEXT)) value = Ndef.text.decodePayload(new Uint8Array(record.payload));
-      if (Ndef.isType(record, Ndef.TNF_WELL_KNOWN, Ndef.RTD_URI)) value = Ndef.uri.decodePayload(new Uint8Array(record.payload));
-      if (/^https?:\/\//i.test(value)) { const url = new URL(value); value = url.searchParams.get('token') ?? url.pathname.split('/').filter(Boolean).pop() ?? ''; }
-      if (value && value.length <= 64) return value;
+      try {
+        let value = '';
+        if (Ndef.isType(record, Ndef.TNF_WELL_KNOWN, Ndef.RTD_TEXT)) value = Ndef.text.decodePayload(new Uint8Array(record.payload));
+        if (Ndef.isType(record, Ndef.TNF_WELL_KNOWN, Ndef.RTD_URI)) value = Ndef.uri.decodePayload(new Uint8Array(record.payload));
+        if (/^https?:\/\//i.test(value)) { const url = new URL(value); value = url.searchParams.get('token') ?? url.pathname.split('/').filter(Boolean).pop() ?? ''; }
+        if (value && value.length <= 64) return value;
+      } catch {
+        // A malformed record must not hide a valid attendance record later on the tag.
+      }
     }
     throw new Error('태그에서 출석 토큰을 읽지 못했어요.');
   } catch (error) {

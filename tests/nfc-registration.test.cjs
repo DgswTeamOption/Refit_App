@@ -27,7 +27,7 @@ function nativeFixture(status = { status: 2, capacity: 128 }, detected = 'Ndef')
     ndefFormatableHandlerAndroid: { async formatNdef(bytes) { calls.push(['format', bytes]); } },
   };
   const nfc = { __esModule: true, default: manager, NfcTech: { Ndef: 'Ndef', NdefFormatable: 'NdefFormatable' }, NdefStatus: { ReadWrite: 2 }, NfcAdapter: { FLAG_READER_NFC_A: 1, FLAG_READER_NFC_B: 2, FLAG_READER_NFC_F: 4, FLAG_READER_NFC_V: 8 }, Ndef: { uriRecord: url => ({ url }), encodeMessage: records => [1, 2, records[0].url.length], TNF_WELL_KNOWN: 1, RTD_TEXT: 'T', RTD_URI: 'U', isType: (record, tnf, type) => record.tnf === tnf && record.type === type, uri: { decodePayload: () => 'https://refit.team/nfc/attendance?token=abc' } } };
-  return { calls, manager, service: load('src/services/nfc.native.ts', { 'react-native': { Platform: { OS: 'android' } }, 'react-native-nfc-manager': nfc }) };
+  return { calls, manager, nfc, service: load('src/services/nfc.native.ts', { 'react-native': { Platform: { OS: 'android' } }, 'react-native-nfc-manager': nfc }) };
 }
 
 test('NFC registration writes the issued URL and closes the NFC session', async () => {
@@ -82,6 +82,20 @@ test('student attendance reads the issued token in Android reader mode', async (
   const { service, calls } = nativeFixture();
   assert.equal(await service.readAttendanceToken(), 'abc');
   assert.deepEqual(calls.find(call => Array.isArray(call) && call[0] === 'request'), ['request', 'Ndef', { isReaderModeEnabled: true, readerModeFlags: 15 }]);
+  assert.equal(calls.at(-1), 'cancel');
+});
+
+test('a malformed NFC record does not prevent reading a later valid attendance record', async () => {
+  const { service, calls, manager, nfc } = nativeFixture();
+  manager.getTag = async () => ({ ndefMessage: [
+    { tnf: 1, type: 'U', payload: [0] },
+    { tnf: 1, type: 'U', payload: [1] },
+  ] });
+  nfc.Ndef.uri.decodePayload = payload => {
+    if (payload[0] === 0) throw new Error('invalid payload');
+    return 'https://refit.team/nfc/attendance?token=abc';
+  };
+  assert.equal(await service.readAttendanceToken(), 'abc');
   assert.equal(calls.at(-1), 'cancel');
 });
 
