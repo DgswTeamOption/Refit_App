@@ -24,6 +24,7 @@ export function NfcAttendance({ classId, onComplete }: { classId: number; onComp
   async function show() {
     if (!session || working.current) return;
     working.current = true; setBusy(true); setNotice('');
+    let only: NfcAttendanceChoice | undefined;
     try {
       const [scheduleResult, makeupResult] = await Promise.allSettled([
         scheduleApi.list(classId, session.accessToken),
@@ -40,11 +41,16 @@ export function NfcAttendance({ classId, onComplete }: { classId: number; onComp
         if (!hasMakeups) throw new Error('보강 일정을 확인하지 못했어요. 잠시 후 다시 시도해주세요.');
         return Alert.alert('오늘 출석할 일정이 없어요', '정규 수업 또는 승인된 보강 일정을 확인해주세요.');
       }
-      setItems(choices);
-      if (!hasMakeups) setNotice('보강 일정을 불러오지 못해 정규 수업만 표시돼요. 다시 시도하려면 창을 닫고 출석하기를 눌러주세요.');
-      setOpen(true);
+      if (hasMakeups && choices.length === 1) only = choices[0];
+      else {
+        setItems(choices);
+        if (!hasMakeups) setNotice('보강 일정을 불러오지 못해 정규 수업만 표시돼요. 다시 시도하려면 창을 닫고 출석하기를 눌러주세요.');
+        setOpen(true);
+      }
     } catch (e) { if (focused.current) Alert.alert('일정 조회 실패', e instanceof Error ? e.message : '다시 시도해주세요.'); }
     finally { working.current = false; if (focused.current) setBusy(false); }
+    // After finally, so scan() sees the lock released.
+    if (only && focused.current) await scan(only);
   }
 
   async function scan(item: NfcAttendanceChoice) {
@@ -60,7 +66,7 @@ export function NfcAttendance({ classId, onComplete }: { classId: number; onComp
       const result = await attendanceApi.nfc(tagToken, item.scheduleId, session.accessToken);
       if (!result || !Number.isSafeInteger(result.id) || result.id <= 0 || result.class_id !== classId || result.schedule_id !== item.scheduleId || result.student_id !== session.user.id || (result.status !== 'PRESENT' && result.status !== 'LATE')) throw new Error('출석 결과를 확인하지 못했어요. 출석 내역을 확인해주세요.');
       if (focused.current) { Alert.alert(result.status === 'LATE' ? '지각 처리 완료' : '출석 완료'); onComplete?.(); }
-    } catch (e) { if (!controller.signal.aborted && focused.current) Alert.alert('NFC 출석 실패', e instanceof Error ? e.message : '다시 시도해주세요.'); }
+    } catch (e) { if (!controller.signal.aborted && focused.current) Alert.alert('NFC 출석 실패', e instanceof Error ? e.message : '다시 시도해주세요.', [{ text: '닫기', style: 'cancel' }, { text: '다시 시도', onPress: () => void scan(item) }]); }
     finally { if (activeScan.current === controller) activeScan.current = null; working.current = false; if (focused.current) { setScanning(false); setBusy(false); } }
   }
 
