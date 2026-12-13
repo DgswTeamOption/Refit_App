@@ -55,14 +55,15 @@ export function NfcAttendance({ classId, onComplete }: { classId: number; onComp
       submitted = true;
       const result = await attendanceApi.nfc(tagToken, item.scheduleId, session.accessToken);
       if (!result || !Number.isSafeInteger(result.id) || result.id <= 0 || result.class_id !== classId || result.schedule_id !== item.scheduleId || result.student_id !== session.user.id || (result.status !== 'PRESENT' && result.status !== 'LATE')) throw new Error('출석 결과를 확인하지 못했어요. 출석 내역을 확인해주세요.');
-      if (focused.current) Alert.alert(result.status === 'LATE' ? '지각 처리 완료' : '출석 완료');
+      if (focused.current) Alert.alert(result.status === 'LATE' ? '지각 처리 완료' : '출석 완료', `${item.label}\n상태: ${result.status === 'LATE' ? '지각' : '출석'}`);
     } catch (e) { if (!controller.signal.aborted && focused.current) Alert.alert('NFC 출석 실패', e instanceof Error ? e.message : '다시 시도해주세요.', [{ text: '닫기', style: 'cancel' }, { text: '다시 시도', onPress: () => void show() }]); }
     finally { if (submitted) onComplete?.(); if (activeScan.current === controller) activeScan.current = null; working.current = false; if (focused.current) { setScanning(false); setBusy(false); } }
   }
 
   return <>
     <Pressable accessibilityRole="button" disabled={busy} onPress={show} style={styles.button}><Text style={styles.buttonText}>{busy ? '처리 중...' : 'NFC 태그하기'}</Text></Pressable>
-    <Modal transparent visible={open} onRequestClose={() => setOpen(false)}><View style={styles.overlay}><View style={styles.dialog}><Text style={styles.title}>출석할 수업을 선택해주세요</Text><ScrollView style={styles.options}>{items.map(item => <Pressable accessibilityRole="button" key={item.key} style={styles.option} onPress={() => void scan(item)}><Text>{item.label}</Text></Pressable>)}</ScrollView><Pressable accessibilityRole="button" onPress={() => setOpen(false)}><Text style={styles.cancel}>취소</Text></Pressable></View></View></Modal>
+    <Text style={styles.notice}>출석은 수업 시작 10분 전부터 종료까지 가능해요. 시작 10분 후부터는 지각으로 처리돼요.</Text>
+    <Modal transparent visible={open} onRequestClose={() => setOpen(false)}><View style={styles.overlay}><View style={styles.dialog}><Text style={styles.title}>출석할 수업을 선택해주세요</Text><Text style={styles.notice}>정규 수업과 보강 시간을 확인한 뒤 선택해주세요.</Text><ScrollView style={styles.options}>{items.map(item => <Pressable accessibilityRole="button" key={item.key} style={styles.option} onPress={() => void scan(item)}><Text>{item.label}</Text></Pressable>)}</ScrollView><Pressable accessibilityRole="button" onPress={() => setOpen(false)}><Text style={styles.cancel}>취소</Text></Pressable></View></View></Modal>
     {Platform.OS === 'android' && <Modal transparent visible={scanning} onRequestClose={() => activeScan.current?.abort()}><View style={styles.overlay}><View style={styles.dialog}><ActivityIndicator size="large" color="#0099ff" /><Text style={styles.scanTitle}>출석 태그를 대주세요</Text><Text style={styles.notice}>휴대폰 뒷면을 태그에 가까이 대고 잠시 유지해주세요.</Text><Pressable accessibilityRole="button" onPress={() => activeScan.current?.abort()}><Text style={styles.cancel}>취소</Text></Pressable></View></View></Modal>}
   </>;
 }

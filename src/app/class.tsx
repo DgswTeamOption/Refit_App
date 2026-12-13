@@ -124,11 +124,11 @@ export default function ClassPage() {
   const studentRequests = useMemo(() => {
     const mine = (kind: RequestKind): StudentRequest[] => requests.filter(r => r.kind === kind && r.student === author).map(r => {
       const date = parseServerDate(`${r.date} 00:00:00`);
-      return { id: r.id, dateLabel: date.isValid() ? date.format('M월 D일') : r.date, statusLabel: r.status === 'approved' ? '수락됨' : r.status === 'rejected' ? '거절됨' : '승인 대기', canCancel: r.status === 'pending' };
+      return { id: r.id, dateLabel: date.isValid() ? date.format('M월 D일') : r.date, statusLabel: r.status === 'approved' ? '수락됨' : r.status === 'rejected' ? '거절됨' : '승인 대기', canCancel: r.status === 'pending', reason: r.reason };
     });
     const serverAbsences: StudentRequest[] = (currentAbsences?.items ?? []).map(item => {
       const date = parseServerDate(`${item.absence_date} 00:00:00`);
-      return { id: String(item.id), dateLabel: date.isValid() ? date.format('M월 D일') : item.absence_date, statusLabel: absenceStatusLabel(item.status), canCancel: item.status === 'PENDING' };
+      return { id: String(item.id), dateLabel: date.isValid() ? date.format('M월 D일') : item.absence_date, statusLabel: absenceStatusLabel(item.status), canCancel: item.status === 'PENDING', reason: item.reason };
     });
     return { absence: source === 'server' ? serverAbsences : mine('absence'), makeup: mine('makeup') };
   }, [requests, author, currentAbsences, source]);
