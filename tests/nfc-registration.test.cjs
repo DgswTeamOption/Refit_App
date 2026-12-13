@@ -114,27 +114,35 @@ test('cancelling an active NFC scan closes the reader only once', async () => {
   assert.equal(calls.filter(item => item === 'cancel').length, 1);
 });
 
-test('attendance offers only the student’s regular and approved makeup sessions', () => {
+test('NFC attendance uses only IDs returned by the schedule list, including makeup sessions', async () => {
   const schedule = load('src/services/schedule.ts', { './http': {} });
-  const { nfcAttendanceChoices, validateNfcMakeups } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
-  const now = new Date(2026, 10, 25, 15, 0);
-  const schedules = [
-    { scheduleId: 10, classId: 1, studentId: 7, startTime: '2026-11-25 15:00:00', endTime: '2026-11-25 16:00:00' },
-    { scheduleId: 11, classId: 1, studentId: 7, startTime: '2026-11-20 14:00:00', endTime: '2026-11-20 15:00:00' },
-    { scheduleId: 12, classId: 1, studentId: 8, startTime: '2026-11-25 15:00:00', endTime: '2026-11-25 16:00:00' },
-  ];
-  const makeups = [
-    { id: 1, class_id: 1, student_id: 7, schedule_id: 11, approval_status: 1, makeup_time: '2026-11-25T17:00:00' },
-    { id: 2, class_id: 1, student_id: 7, schedule_id: 11, approval_status: 0, makeup_time: '2026-11-25T18:00:00' },
-    { id: 3, class_id: 1, student_id: 8, schedule_id: 11, approval_status: 1, makeup_time: '2026-11-25T19:00:00' },
-  ];
-  const choices = nfcAttendanceChoices(schedules, makeups, 1, 7, now);
-  assert.deepEqual(choices.map(item => item.scheduleId), [10, 11]);
-  assert.match(choices[1].label, /보강 수업.*17:00.*18:00/);
-  assert.throws(() => validateNfcMakeups([null], 1, 7), /확인할 수 없어요/);
-  assert.deepEqual(validateNfcMakeups([makeups[2]], 1, 7), []);
-  assert.deepEqual(validateNfcMakeups(makeups, 1, 7), makeups.slice(0, 2));
-  assert.deepEqual(validateNfcMakeups(makeups.slice(0, 2), 1, 7), makeups.slice(0, 2));
+  const { nfcAttendanceChoices } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
+  const original = { scheduleId: 11, classId: 1, studentId: 7, startTime: '2026-11-20 14:00:00', endTime: '2026-11-20 15:00:00' };
+  const makeup = { scheduleId: 42, classId: 1, studentId: 7, startTime: '2026-11-25 17:00:00', endTime: '2026-11-25 18:00:00' };
+  const today = { scheduleId: 10, classId: 1, studentId: 7, startTime: '2026-11-25 15:00:00', endTime: '2026-11-25 16:00:00' };
+  const other = { ...makeup, scheduleId: 55, studentId: 8 };
+  const choices = nfcAttendanceChoices([original, today, makeup, other], 1, 7, new Date(2026, 10, 25, 17, 0));
+  assert.deepEqual(choices.map(item => item.scheduleId), [10, 42]);
+  assert.match(choices[1].label, /17:00.*18:00/);
+  assert.deepEqual(nfcAttendanceChoices([original, today, other], 1, 7, new Date(2026, 10, 25, 17, 0)).map(item => item.scheduleId), [10]);
+  assert.deepEqual(schedule.scheduleDates([original, makeup]), ['2026-11-20', '2026-11-25']);
+
+  let body;
+  const { attendanceApi } = load('src/services/classFeatures.ts', { './http': {
+    request: async (_path, options) => { body = JSON.parse(options.body); return {}; },
+    jsonBody: value => ({ body: JSON.stringify(value) }),
+    withRequestTimeout: run => run(new AbortController().signal),
+  } });
+  await attendanceApi.nfc('tag', choices[1].scheduleId, 'access');
+  assert.deepEqual(body, { token: 'tag', schedule_id: 42 });
+});
+
+test('attendance includes a next-day session only once its ten-minute window opens', () => {
+  const schedule = load('src/services/schedule.ts', { './http': {} });
+  const { nfcAttendanceChoices } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
+  const session = { scheduleId: 42, classId: 1, studentId: 7, startTime: '2026-11-26 00:05:00', endTime: '2026-11-26 01:00:00' };
+  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 54)).length, 0);
+  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 55)).length, 1);
 });
 
 test('a stalled NFC write reports an uncertain result and releases the reader', async () => {
