@@ -5,7 +5,7 @@ import { jsonBody, request, withRequestTimeout } from './http';
 dayjs.extend(customParseFormat);
 const serverDateFormat = 'YYYY-MM-DD HH:mm:ss';
 export const parseServerDate = (value: string) => dayjs(value, serverDateFormat, true);
-export type Schedule = { scheduleId: number; classId: number; studentId: number; startTime: string; endTime: string };
+export type Schedule = { scheduleId: number; classId: number; studentId: number; startTime: string; endTime: string; attendanceStatus?: 'PRESENT' | 'ABSENT' | 'LATE' | 'NOT_CHECKED' | null; isMakeup?: boolean };
 export type ScheduleInput = { studentId: number; startTime: string; endTime: string };
 export function validateScheduleList(value: unknown, classId: number): Schedule[] {
   if (!Array.isArray(value) || !value.every(item => item && typeof item === 'object'

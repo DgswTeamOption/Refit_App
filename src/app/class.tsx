@@ -6,8 +6,8 @@ import type { NoticeActions } from '../components/NoticeScreen';
 import type { StudentRequest, StudentRequestActions } from '../components/StudentRequests';
 import type { TeacherTab } from '../components/TeacherManagement';
 import type { TeacherRow } from '../components/TeacherTable';
-import { attendanceCalendarMarks, latestAbsenceLabel } from '../services/calendarMarks';
-import { parseServerDate } from '../services/schedule';
+import { attendanceCalendarMarks, addScheduleCalendarMarks, latestAbsenceLabel } from '../services/calendarMarks';
+import { parseServerDate, scheduleApi, validateScheduleList, type Schedule } from '../services/schedule';
 import { noticeApi, attendanceApi, type ServerNotice, type Attendance, type AttendanceRow, type AttendanceStats } from '../services/classFeatures';
 import { classroomApi, type ClassStudent } from '../services/classroom';
 import { absenceApi, absenceStatusLabel, validateAbsenceList, type AbsenceListItem } from '../services/absence';
@@ -70,28 +70,60 @@ export default function ClassPage() {
 
   const [featureRevision, setFeatureRevision] = useState(0);
   const [confirmedAttendance, setConfirmedAttendance] = useState<Attendance[]>([]);
-  const [features, setFeatures] = useState<{ key: string; students: ClassStudent[]; notices: ServerNotice[]; attendance: Attendance[]; attendanceRows: AttendanceRow[]; stats: AttendanceStats[]; error?: string } | null>(null);
+  const [calendarMonth, setCalendarMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1); });
+  const year = calendarMonth.getFullYear();
+  const month = calendarMonth.getMonth() + 1;
+  const attendanceKey = `${token}-${id}-${teacher}-${teacher ? today : `${year}-${month}`}`;
+  const calendarKey = `${token}-${id}-${teacher}-${year}-${month}`;
+  const [attendanceResult, setAttendanceResult] = useState<{ key: string; attendance?: Attendance[]; rows?: AttendanceRow[]; error?: string } | null>(null);
+  const [calendarResult, setCalendarResult] = useState<{ key: string; items?: Schedule[]; error?: string } | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (source !== 'server' || !id || !token) return;
+    let active = true;
+    void featureRevision;
+    const task = teacher ? attendanceApi.list(id, today, token) : attendanceApi.mine(id, year, month, token);
+    task.then(value => {
+      if (!Array.isArray(value)) throw new Error('출석 내역을 확인할 수 없어요.');
+      if (!active) return;
+      if (teacher) setAttendanceResult({ key: attendanceKey, rows: value as AttendanceRow[] });
+      else {
+        const received = value as Attendance[];
+        setAttendanceResult({ key: attendanceKey, attendance: received });
+        setConfirmedAttendance(previous => previous.filter(item => !received.some(entry => entry.id === item.id && entry.class_id === item.class_id && entry.student_id === item.student_id && entry.schedule_id === item.schedule_id && entry.status === item.status)));
+      }
+    }).catch(() => { if (active) setAttendanceResult({ key: attendanceKey, error: '출석 내역을 불러오지 못했어요.' }); });
+    return () => { active = false; };
+  }, [source, id, token, teacher, today, year, month, attendanceKey, featureRevision]));
+  useFocusEffect(useCallback(() => {
+    if (source !== 'server' || !id || !token) return;
+    let active = true;
+    void featureRevision;
+    scheduleApi.calendar(id, year, month, token).then(value => {
+      const items = validateScheduleList(value, id);
+      if (active) setCalendarResult({ key: calendarKey, items });
+    }).catch(() => { if (active) setCalendarResult({ key: calendarKey, error: '달력 정보를 불러오지 못했어요.' }); });
+    return () => { active = false; };
+  }, [source, id, token, year, month, calendarKey, featureRevision]));
+  const currentAttendance = attendanceResult?.key === attendanceKey ? attendanceResult : null;
+  const currentCalendar = calendarResult?.key === calendarKey ? calendarResult : null;
+  const [features, setFeatures] = useState<{ key: string; students: ClassStudent[]; notices: ServerNotice[]; stats: AttendanceStats[]; error?: string } | null>(null);
   const featureKey = `${token}-${id}-${teacher}-${today}`;
   useFocusEffect(useCallback(() => {
     if (source !== 'server' || !id || !token) return;
     void featureRevision;
     let active = true;
     const now = new Date();
-    const tasks = [noticeApi.list(id, token), teacher ? classroomApi.students(id, token) : Promise.resolve([]), teacher ? attendanceApi.list(id, today, token) : attendanceApi.mine(id, now.getFullYear(), now.getMonth() + 1, token), attendanceApi.stats(id, now.getFullYear(), now.getMonth() + 1, token)];
-    Promise.allSettled(tasks).then(([notices, students, attendanceData, stats]) => {
+    const tasks = [noticeApi.list(id, token), teacher ? classroomApi.students(id, token) : Promise.resolve([]), attendanceApi.stats(id, now.getFullYear(), now.getMonth() + 1, token)];
+    Promise.allSettled(tasks).then(([notices, students, stats]) => {
       if (!active) return;
-      const errors = [notices, students, attendanceData, stats].filter(result => result.status === 'rejected');
-      if (!teacher && attendanceData.status === 'fulfilled' && Array.isArray(attendanceData.value)) {
-        const received = attendanceData.value as Attendance[];
-        setConfirmedAttendance(previous => previous.filter(item => !received.some(entry => entry.id === item.id && entry.class_id === item.class_id && entry.student_id === item.student_id && entry.schedule_id === item.schedule_id && entry.status === item.status)));
-      }
-      setFeatures({ key: featureKey, notices: notices.status === 'fulfilled' && Array.isArray(notices.value) ? notices.value as ServerNotice[] : [], students: students.status === 'fulfilled' && Array.isArray(students.value) ? students.value as ClassStudent[] : [], attendance: !teacher && attendanceData.status === 'fulfilled' && Array.isArray(attendanceData.value) ? attendanceData.value as Attendance[] : [], attendanceRows: teacher && attendanceData.status === 'fulfilled' && Array.isArray(attendanceData.value) ? attendanceData.value as AttendanceRow[] : [], stats: stats.status === 'fulfilled' && Array.isArray(stats.value) ? stats.value as AttendanceStats[] : [], error: errors.length ? '일부 수업 정보를 불러오지 못했어요. 다시 수업에 들어와 주세요.' : undefined });
+      const errors = [notices, students, stats].filter(result => result.status === 'rejected');
+      setFeatures({ key: featureKey, notices: notices.status === 'fulfilled' && Array.isArray(notices.value) ? notices.value as ServerNotice[] : [], students: students.status === 'fulfilled' && Array.isArray(students.value) ? students.value as ClassStudent[] : [], stats: stats.status === 'fulfilled' && Array.isArray(stats.value) ? stats.value as AttendanceStats[] : [], error: errors.length ? '일부 수업 정보를 불러오지 못했어요. 다시 수업에 들어와 주세요.' : undefined });
     });
     return () => { active = false; };
-  }, [source, id, token, teacher, today, featureRevision, featureKey]));
+  }, [source, id, token, teacher, featureRevision, featureKey]));
   const serverFeatures = features?.key === featureKey ? features : null;
   const myConfirmedAttendance = confirmedAttendance.filter(item => item.class_id === id && item.student_id === studentId);
-  const studentAttendance = mergeAttendance(serverFeatures?.attendance ?? [], myConfirmedAttendance);
+  const studentAttendance = mergeAttendance(currentAttendance?.attendance ?? [], myConfirmedAttendance);
   const refreshFeatures = () => setFeatureRevision(value => value + 1);
   const noticeActions = useMemo<NoticeActions | undefined>(() => localId === undefined ? (id && token && teacher ? { create: async input => { await noticeApi.create(id, input.title, input.body, token); refreshFeatures(); }, update: async (nid, input) => { await noticeApi.update(id, nid, input.title, input.body, token); refreshFeatures(); }, remove: async nid => { await noticeApi.remove(id, nid, token); refreshFeatures(); } } : undefined) : {
     create: async input => addNotice(localId, input, author),
@@ -163,16 +195,17 @@ export default function ClassPage() {
   const calendarMarks = useMemo(() => {
     const localMarks = attendanceCalendarMarks(requests, attendance, teacher, author);
     if (source !== 'server') return localMarks;
+    addScheduleCalendarMarks(localMarks, currentCalendar?.items ?? [], teacher, studentId);
     for (const item of studentAttendance) {
       const date = item.attendance_date.slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && item.status !== 'NOT_CHECKED') (localMarks[date] ??= []).push(item.status === 'ABSENT' ? 'absence' : 'attendance');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && item.status !== 'NOT_CHECKED') { const mark = item.status === 'ABSENT' ? 'absence' : 'attendance'; if (!(localMarks[date] ?? []).includes(mark)) (localMarks[date] ??= []).push(mark); }
     }
     for (const item of currentAbsences?.items ?? []) {
       if (item.status === 'APPROVED' && /^\d{4}-\d{2}-\d{2}$/.test(item.absence_date)) (localMarks[item.absence_date] ??= []).push('absence');
     }
     return localMarks;
-  }, [requests, attendance, teacher, author, source, currentAbsences, studentAttendance]);
-  const serverTeacherRows: Partial<Record<TeacherTab, TeacherRow[]>> = { ...teacherRows, 학생: (serverFeatures?.students ?? []).map(student => ({ id: String(student.studentId), cells: [student.name, `${student.makeupCount}/${student.absenceCount}`, student.lastAbsenceDate ?? '—'] })), 출석: (serverFeatures?.attendanceRows ?? []).map(row => ({ id: String(row.schedule_id), cells: [row.student_name, row.status === 'PRESENT' ? '출석' : row.status === 'ABSENT' ? '결석' : row.status === 'LATE' ? '지각' : '미체크'], actions: ['출석' as const, '결석' as const] })), 결석정보: (currentAbsences?.items ?? []).map(item => ({ id: String(item.id), cells: [item.student_name || `학생 #${item.student_id}`, item.absence_date, item.reason, item.status === 'APPROVED' ? { label: '승인', tone: 'blue' as const } : item.status === 'REJECTED' ? { label: '거절', tone: 'red' as const } : { label: item.status === 'CANCELED' ? '취소' : '대기 중', tone: 'neutral' as const }], reasonDetail: item.reason, actions: item.status === 'PENDING' ? ['승인' as const, '거절' as const] : undefined })) };
+  }, [requests, attendance, teacher, author, source, currentAbsences, currentCalendar, studentId, studentAttendance]);
+  const serverTeacherRows: Partial<Record<TeacherTab, TeacherRow[]>> = { ...teacherRows, 학생: (serverFeatures?.students ?? []).map(student => ({ id: String(student.studentId), cells: [student.name, `${student.makeupCount}/${student.absenceCount}`, student.lastAbsenceDate ?? '—'] })), 출석: (currentAttendance?.rows ?? []).map(row => ({ id: String(row.schedule_id), cells: [row.student_name, row.status === 'PRESENT' ? '출석' : row.status === 'ABSENT' ? '결석' : row.status === 'LATE' ? '지각' : '미체크'], actions: ['출석' as const, '결석' as const] })), 결석정보: (currentAbsences?.items ?? []).map(item => ({ id: String(item.id), cells: [item.student_name || `학생 #${item.student_id}`, item.absence_date, item.reason, item.status === 'APPROVED' ? { label: '승인', tone: 'blue' as const } : item.status === 'REJECTED' ? { label: '거절', tone: 'red' as const } : { label: item.status === 'CANCELED' ? '취소' : '대기 중', tone: 'neutral' as const }], reasonDetail: item.reason, actions: item.status === 'PENDING' ? ['승인' as const, '거절' as const] : undefined })) };
 
   return <ClassScreen
     today={today} role={teacher ? 'teacher' : 'student'} name={currentHome?.name || name || '수업'} classId={id} loadError={currentHome?.error ?? serverFeatures?.error}
@@ -195,11 +228,14 @@ export default function ClassPage() {
     onCreateLocalSchedule={localId === undefined ? undefined : input => addSchedule(localId, input)}
     confirmedAttendance={studentAttendance}
     onAttendanceChanged={result => { if (result && result.class_id === id && result.student_id === studentId) setConfirmedAttendance(previous => mergeAttendance(previous, [result])); refreshFeatures(); }}
-    attendanceRows={localId === undefined ? studentAttendance.map(a => ({ id: String(a.id), cells: [a.attendance_date, a.status === 'PRESENT' ? '출석' : a.status === 'ABSENT' ? '결석' : a.status === 'LATE' ? '지각' : '미체크'] })) : attendance.filter(a => a.student === author).map(a => ({ id: `${a.student}-${a.date}`, cells: [a.date, { label: a.status === 'present' ? '출석' : '결석', tone: a.status === 'present' ? 'blue' as const : 'red' as const }] }))}
+    attendanceRows={localId === undefined ? studentAttendance.filter(a => a.attendance_date.slice(0, 7) === `${year}-${String(month).padStart(2, '0')}`).map(a => ({ id: String(a.id), cells: [a.attendance_date, a.status === 'PRESENT' ? '출석' : a.status === 'ABSENT' ? '결석' : a.status === 'LATE' ? '지각' : '미체크'] })) : attendance.filter(a => a.student === author).map(a => ({ id: `${a.student}-${a.date}`, cells: [a.date, { label: a.status === 'present' ? '출석' : '결석', tone: a.status === 'present' ? 'blue' as const : 'red' as const }] }))}
     attendanceSummary={localId === undefined ? (serverFeatures ? { present: serverFeatures.stats.reduce((sum, row) => sum + row.present_count, 0), absent: serverFeatures.stats.reduce((sum, row) => sum + row.absent_count, 0) } : undefined) : { present: attendance.filter(a => a.status === 'present' && a.date.slice(0, 7) === today.slice(0, 7)).length, absent: attendance.filter(a => a.status === 'absent' && a.date.slice(0, 7) === today.slice(0, 7)).length }}
     availability={availability}
     onSaveAvailability={localId === undefined ? undefined : async (input, availabilityId) => { if (availabilityId) updateAvailability(localId, availabilityId, input); else addAvailability(localId, input); }}
     notifications={store.notifications} notificationActions={{ markAllRead: async () => markAllRead() }}
-    calendarMarks={calendarMarks}
+    calendarMarks={calendarMarks} calendarMonth={calendarMonth} onCalendarMonthChange={setCalendarMonth}
+    calendarError={source === 'server' ? currentCalendar?.error : undefined}
+    attendanceStatus={source === 'server' ? currentAttendance?.error ?? (!currentAttendance ? '출석 내역을 불러오는 중이에요.' : undefined) : undefined}
+    onRetryAttendance={source === 'server' && (currentAttendance?.error || currentCalendar?.error) ? refreshFeatures : undefined}
   />;
 }

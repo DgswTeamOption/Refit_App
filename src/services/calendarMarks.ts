@@ -1,4 +1,5 @@
 import type { CalendarMarks, CalendarStatus } from '../components/Calendar';
+import { parseServerDate, type Schedule } from './schedule';
 import type { StoredAttendance, StoredRequest } from '../store/Classes';
 
 export function attendanceCalendarMarks(requests: StoredRequest[], attendance: StoredAttendance[], teacher: boolean, student: string): CalendarMarks {
@@ -28,4 +29,16 @@ export function latestAbsenceLabel(requests: StoredRequest[], attendance: Stored
   if (!latest) return '—';
   const [, month, day] = latest.split('-').map(Number);
   return `${month}.${day}`;
+}
+
+export function addScheduleCalendarMarks(marks: CalendarMarks, schedules: Schedule[], teacher: boolean, studentId?: number): void {
+  for (const item of schedules) {
+    if (!teacher && item.studentId !== studentId) continue;
+    const date = parseServerDate(item.startTime);
+    if (!date.isValid()) continue;
+    const key = date.format('YYYY-MM-DD');
+    const mark = item.attendanceStatus === 'ABSENT' ? 'absence' : item.attendanceStatus === 'PRESENT' || item.attendanceStatus === 'LATE' ? 'attendance' : undefined;
+    if (mark && !(marks[key] ?? []).includes(mark)) (marks[key] ??= []).push(mark);
+    if (item.isMakeup && !(marks[key] ?? []).includes('makeup')) (marks[key] ??= []).push('makeup');
+  }
 }
