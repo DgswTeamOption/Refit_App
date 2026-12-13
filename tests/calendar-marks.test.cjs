@@ -7,8 +7,10 @@ const ts = require('typescript');
 const source = fs.readFileSync(path.join(__dirname, '../src/services/calendarMarks.ts'), 'utf8');
 const javascript = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const loaded = { exports: {} };
-new Function('module', 'exports', javascript)(loaded, loaded.exports);
-const { attendanceCalendarMarks, latestAbsenceLabel } = loaded.exports;
+const dayjs = require('dayjs');
+dayjs.extend(require('dayjs/plugin/customParseFormat'));
+new Function('module', 'exports', 'require', javascript)(loaded, loaded.exports, () => ({ parseServerDate: value => dayjs(value, 'YYYY-MM-DD HH:mm:ss', true) }));
+const { attendanceCalendarMarks, addScheduleCalendarMarks, latestAbsenceLabel } = loaded.exports;
 
 test('calendar marks reflect status, avoid duplicates, and respect the student', () => {
   const requests = [
@@ -39,4 +41,19 @@ test('latest absence uses the latest eligible date rather than request order', (
   const attendance = [{ student: '민지', date: '2026-08-23', status: 'absent' }];
   assert.equal(latestAbsenceLabel(requests, attendance, '민지', '2026-08-27'), '8.23');
   assert.equal(latestAbsenceLabel(requests, attendance, '다른 학생', '2026-08-27'), '—');
+});
+
+test('server calendar marks attendance and makeup for the appropriate student', () => {
+  const items = [
+    { studentId: 1, startTime: '2026-12-13 09:00:00', attendanceStatus: 'PRESENT' },
+    { studentId: 1, startTime: '2026-12-13 10:00:00', attendanceStatus: 'LATE', isMakeup: true },
+    { studentId: 2, startTime: '2026-12-14 09:00:00', attendanceStatus: 'ABSENT' },
+    { studentId: 1, startTime: 'bad', attendanceStatus: 'PRESENT' },
+  ];
+  const student = {};
+  addScheduleCalendarMarks(student, items, false, 1);
+  assert.deepEqual(student, { '2026-12-13': ['attendance', 'makeup'] });
+  const teacher = {};
+  addScheduleCalendarMarks(teacher, items, true);
+  assert.deepEqual(teacher['2026-12-14'], ['absence']);
 });
