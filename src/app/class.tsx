@@ -13,6 +13,7 @@ import { classroomApi, type ClassStudent } from '../services/classroom';
 import { absenceApi, absenceStatusLabel, validateAbsenceList, type AbsenceListItem } from '../services/absence';
 import { useSession } from '../auth/Session';
 import { useClasses, type RequestKind } from '../store/Classes';
+import { mergeAttendance } from '../services/nfcAttendance';
 
 function localDate() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 export default function ClassPage() {
@@ -68,6 +69,7 @@ export default function ClassPage() {
   const availability = useMemo(() => localId === undefined ? [] : availabilityOf(localId), [localId, availabilityOf]);
 
   const [featureRevision, setFeatureRevision] = useState(0);
+  const [confirmedAttendance, setConfirmedAttendance] = useState<Attendance[]>([]);
   const [features, setFeatures] = useState<{ key: string; students: ClassStudent[]; notices: ServerNotice[]; attendance: Attendance[]; attendanceRows: AttendanceRow[]; stats: AttendanceStats[]; error?: string } | null>(null);
   const featureKey = `${token}-${id}-${teacher}-${today}`;
   useFocusEffect(useCallback(() => {
@@ -79,11 +81,17 @@ export default function ClassPage() {
     Promise.allSettled(tasks).then(([notices, students, attendanceData, stats]) => {
       if (!active) return;
       const errors = [notices, students, attendanceData, stats].filter(result => result.status === 'rejected');
+      if (!teacher && attendanceData.status === 'fulfilled' && Array.isArray(attendanceData.value)) {
+        const received = attendanceData.value as Attendance[];
+        setConfirmedAttendance(previous => previous.filter(item => !received.some(entry => entry.id === item.id && entry.class_id === item.class_id && entry.student_id === item.student_id && entry.schedule_id === item.schedule_id && entry.status === item.status)));
+      }
       setFeatures({ key: featureKey, notices: notices.status === 'fulfilled' && Array.isArray(notices.value) ? notices.value as ServerNotice[] : [], students: students.status === 'fulfilled' && Array.isArray(students.value) ? students.value as ClassStudent[] : [], attendance: !teacher && attendanceData.status === 'fulfilled' && Array.isArray(attendanceData.value) ? attendanceData.value as Attendance[] : [], attendanceRows: teacher && attendanceData.status === 'fulfilled' && Array.isArray(attendanceData.value) ? attendanceData.value as AttendanceRow[] : [], stats: stats.status === 'fulfilled' && Array.isArray(stats.value) ? stats.value as AttendanceStats[] : [], error: errors.length ? '일부 수업 정보를 불러오지 못했어요. 다시 수업에 들어와 주세요.' : undefined });
     });
     return () => { active = false; };
   }, [source, id, token, teacher, today, featureRevision, featureKey]));
   const serverFeatures = features?.key === featureKey ? features : null;
+  const myConfirmedAttendance = confirmedAttendance.filter(item => item.class_id === id && item.student_id === studentId);
+  const studentAttendance = mergeAttendance(serverFeatures?.attendance ?? [], myConfirmedAttendance);
   const refreshFeatures = () => setFeatureRevision(value => value + 1);
   const noticeActions = useMemo<NoticeActions | undefined>(() => localId === undefined ? (id && token && teacher ? { create: async input => { await noticeApi.create(id, input.title, input.body, token); refreshFeatures(); }, update: async (nid, input) => { await noticeApi.update(id, nid, input.title, input.body, token); refreshFeatures(); }, remove: async nid => { await noticeApi.remove(id, nid, token); refreshFeatures(); } } : undefined) : {
     create: async input => addNotice(localId, input, author),
@@ -155,15 +163,15 @@ export default function ClassPage() {
   const calendarMarks = useMemo(() => {
     const localMarks = attendanceCalendarMarks(requests, attendance, teacher, author);
     if (source !== 'server') return localMarks;
-    for (const item of serverFeatures?.attendance ?? []) {
+    for (const item of studentAttendance) {
       const date = item.attendance_date.slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) (localMarks[date] ??= []).push(item.status === 'ABSENT' ? 'absence' : 'attendance');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && item.status !== 'NOT_CHECKED') (localMarks[date] ??= []).push(item.status === 'ABSENT' ? 'absence' : 'attendance');
     }
     for (const item of currentAbsences?.items ?? []) {
       if (item.status === 'APPROVED' && /^\d{4}-\d{2}-\d{2}$/.test(item.absence_date)) (localMarks[item.absence_date] ??= []).push('absence');
     }
     return localMarks;
-  }, [requests, attendance, teacher, author, source, currentAbsences, serverFeatures]);
+  }, [requests, attendance, teacher, author, source, currentAbsences, studentAttendance]);
   const serverTeacherRows: Partial<Record<TeacherTab, TeacherRow[]>> = { ...teacherRows, 학생: (serverFeatures?.students ?? []).map(student => ({ id: String(student.studentId), cells: [student.name, `${student.makeupCount}/${student.absenceCount}`, student.lastAbsenceDate ?? '—'] })), 출석: (serverFeatures?.attendanceRows ?? []).map(row => ({ id: String(row.schedule_id), cells: [row.student_name, row.status === 'PRESENT' ? '출석' : row.status === 'ABSENT' ? '결석' : row.status === 'LATE' ? '지각' : '미체크'], actions: ['출석' as const, '결석' as const] })), 결석정보: (currentAbsences?.items ?? []).map(item => ({ id: String(item.id), cells: [item.student_name || `학생 #${item.student_id}`, item.absence_date, item.reason, item.status === 'APPROVED' ? { label: '승인', tone: 'blue' as const } : item.status === 'REJECTED' ? { label: '거절', tone: 'red' as const } : { label: item.status === 'CANCELED' ? '취소' : '대기 중', tone: 'neutral' as const }], reasonDetail: item.reason, actions: item.status === 'PENDING' ? ['승인' as const, '거절' as const] : undefined })) };
 
   return <ClassScreen
@@ -185,8 +193,9 @@ export default function ClassPage() {
     scheduleStudents={localId === undefined ? (serverFeatures?.students ?? []).map(student => ({ id: student.studentId, name: student.name })) : store.studentOptionsOf(localId)}
     localSchedules={localId === undefined ? undefined : store.schedulesOf(localId)}
     onCreateLocalSchedule={localId === undefined ? undefined : input => addSchedule(localId, input)}
-    onAttendanceChanged={refreshFeatures}
-    attendanceRows={localId === undefined ? (serverFeatures?.attendance ?? []).map(a => ({ id: String(a.id), cells: [a.attendance_date, a.status === 'PRESENT' ? '출석' : a.status === 'ABSENT' ? '결석' : a.status === 'LATE' ? '지각' : '미체크'] })) : attendance.filter(a => a.student === author).map(a => ({ id: `${a.student}-${a.date}`, cells: [a.date, { label: a.status === 'present' ? '출석' : '결석', tone: a.status === 'present' ? 'blue' as const : 'red' as const }] }))}
+    confirmedAttendance={studentAttendance}
+    onAttendanceChanged={result => { if (result && result.class_id === id && result.student_id === studentId) setConfirmedAttendance(previous => mergeAttendance(previous, [result])); refreshFeatures(); }}
+    attendanceRows={localId === undefined ? studentAttendance.map(a => ({ id: String(a.id), cells: [a.attendance_date, a.status === 'PRESENT' ? '출석' : a.status === 'ABSENT' ? '결석' : a.status === 'LATE' ? '지각' : '미체크'] })) : attendance.filter(a => a.student === author).map(a => ({ id: `${a.student}-${a.date}`, cells: [a.date, { label: a.status === 'present' ? '출석' : '결석', tone: a.status === 'present' ? 'blue' as const : 'red' as const }] }))}
     attendanceSummary={localId === undefined ? (serverFeatures ? { present: serverFeatures.stats.reduce((sum, row) => sum + row.present_count, 0), absent: serverFeatures.stats.reduce((sum, row) => sum + row.absent_count, 0) } : undefined) : { present: attendance.filter(a => a.status === 'present' && a.date.slice(0, 7) === today.slice(0, 7)).length, absent: attendance.filter(a => a.status === 'absent' && a.date.slice(0, 7) === today.slice(0, 7)).length }}
     availability={availability}
     onSaveAvailability={localId === undefined ? undefined : async (input, availabilityId) => { if (availabilityId) updateAvailability(localId, availabilityId, input); else addAvailability(localId, input); }}

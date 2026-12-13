@@ -145,6 +145,41 @@ test('attendance includes a next-day session only once its ten-minute window ope
   assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 55)).length, 1);
 });
 
+test('attendance availability follows the ten-minute boundary and the end time for the current student', () => {
+  const schedule = load('src/services/schedule.ts', { './http': {} });
+  const { isNfcAttendanceAvailable } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
+  const regular = { scheduleId: 10, classId: 1, studentId: 7, startTime: '2026-11-25 15:00:00', endTime: '2026-11-25 16:00:00' };
+  const makeup = { ...regular, scheduleId: 42, startTime: '2026-11-26 00:05:00', endTime: '2026-11-26 01:00:00' };
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 14, 49, 59)), false);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 14, 50)), true);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 16, 0)), true);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 16, 0, 1)), false);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 8, new Date(2026, 10, 25, 15, 0)), false);
+  assert.equal(isNfcAttendanceAvailable([regular], 2, 7, new Date(2026, 10, 25, 15, 0)), false);
+  assert.equal(isNfcAttendanceAvailable([makeup], 1, 7, new Date(2026, 10, 25, 23, 55)), true);
+  assert.equal(isNfcAttendanceAvailable([{ ...regular, endTime: 'invalid' }], 1, 7, new Date(2026, 10, 25, 15, 0)), false);
+});
+
+test('completed attendance is scoped to the student and session while another session remains available', () => {
+  const schedule = load('src/services/schedule.ts', { './http': {} });
+  const { completedAttendanceIds, isNfcAttendanceAvailable, mergeAttendance } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
+  const first = { scheduleId: 10, classId: 1, studentId: 7, startTime: '2026-11-25 15:00:00', endTime: '2026-11-25 16:00:00' };
+  const second = { ...first, scheduleId: 42 };
+  const old = { id: 100, class_id: 1, student_id: 7, schedule_id: 10, attendance_date: '2026-11-25', status: 'NOT_CHECKED' };
+  const confirmed = { ...old, status: 'PRESENT' };
+  const other = { ...old, id: 101, schedule_id: 42, student_id: 8, status: 'LATE' };
+  const merged = mergeAttendance([old, other], [confirmed]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged.find(item => item.id === 100).status, 'PRESENT');
+  const done = completedAttendanceIds(merged, 1, 7);
+  assert.deepEqual([...done], [10]);
+  const now = new Date(2026, 10, 25, 15, 0);
+  assert.equal(isNfcAttendanceAvailable([first], 1, 7, now, done), false);
+  assert.equal(isNfcAttendanceAvailable([first, second], 1, 7, now, done), true);
+  assert.equal(completedAttendanceIds([{ ...confirmed, status: 'LATE' }], 1, 7).has(10), true);
+  assert.equal(completedAttendanceIds([{ ...confirmed, status: 'ABSENT' }], 1, 7).has(10), false);
+});
+
 test('a stalled NFC write reports an uncertain result and releases the reader', async () => {
   const { service, calls, manager } = nativeFixture();
   manager.ndefHandler.writeNdefMessage = () => new Promise(() => {});
