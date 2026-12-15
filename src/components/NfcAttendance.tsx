@@ -116,7 +116,7 @@ export function NfcAttendance({ classId, confirmedAttendance = [], onComplete }:
 
   return <>
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={show} style={[styles.button, available && styles.availableButton]}><Text style={[styles.buttonText, available && styles.availableButtonText]}>{busy ? '처리 중...' : 'NFC 태그하기'}</Text></Pressable>
-    <Text style={styles.notice}>출석은 수업 시작 10분 전부터 종료까지 가능해요. 시작 10분 후부터는 지각으로 처리돼요.</Text>
+    <Text style={styles.notice}>출석은 수업 시작 30분 전부터 시작 30분 후까지 가능해요. 시작 10분 후부터는 지각으로 처리돼요.</Text>
     <Modal transparent visible={open} onRequestClose={() => setOpen(false)}><View style={styles.overlay}><View style={styles.dialog}><Text style={styles.title}>출석할 수업을 선택해주세요</Text><Text style={styles.notice}>정규 수업과 보강 시간을 확인한 뒤 선택해주세요.</Text><ScrollView style={styles.options}>{items.map(item => <Pressable accessibilityRole="button" key={item.key} style={styles.option} onPress={() => void scan(item)}><Text>{item.label}</Text></Pressable>)}</ScrollView><Pressable accessibilityRole="button" onPress={() => setOpen(false)}><Text style={styles.cancel}>취소</Text></Pressable></View></View></Modal>
     {Platform.OS === 'android' && <Modal transparent visible={scanning} onRequestClose={() => activeScan.current?.abort()}><View style={styles.overlay}><View style={styles.dialog}><ActivityIndicator size="large" color="#0099ff" /><Text style={styles.scanTitle}>출석 태그를 대주세요</Text><Text style={styles.notice}>휴대폰 뒷면을 태그에 가까이 대고 잠시 유지해주세요.</Text><Pressable accessibilityRole="button" onPress={() => activeScan.current?.abort()}><Text style={styles.cancel}>취소</Text></Pressable></View></View></Modal>}
   </>;

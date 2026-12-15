@@ -22,7 +22,7 @@ export function isNfcAttendanceAvailable(schedules: Schedule[], classId: number,
     const start = parseServerDate(schedule.startTime);
     const end = parseServerDate(schedule.endTime);
     return start.isValid() && end.isValid() && end.isAfter(start)
-      && !current.isBefore(start.subtract(10, 'minute')) && !current.isAfter(end);
+      && !current.isBefore(start.subtract(30, 'minute')) && !current.isAfter(start.add(30, 'minute'));
   });
 }
 
@@ -36,7 +36,7 @@ export function nfcAttendanceChoices(schedules: Schedule[], classId: number, stu
     const end = parseServerDate(schedule.endTime);
     if (!start.isValid() || !end.isValid() || !end.isAfter(start)) return [];
     // Include the next day only when its attendance window has already opened.
-    const relevant = start.isSame(day, 'day') || end.isSame(day, 'day') || (start.isSame(day.add(1, 'day'), 'day') && !day.isBefore(start.subtract(10, 'minute')));
+    const relevant = start.isSame(day, 'day') || end.isSame(day, 'day') || (start.isSame(day.add(1, 'day'), 'day') && !day.isBefore(start.subtract(30, 'minute')));
     if (!relevant) return [];
     const endLabel = start.isSame(end, 'day') ? end.format('HH:mm') : end.format('M월 D일 HH:mm');
     return [{ key: `schedule-${schedule.scheduleId}`, scheduleId: schedule.scheduleId, label: `수업 · ${start.format('M월 D일 HH:mm')} ~ ${endLabel}`, sort: start.valueOf() }];

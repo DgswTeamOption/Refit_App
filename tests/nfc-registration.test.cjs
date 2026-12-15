@@ -141,8 +141,8 @@ test('attendance includes a next-day session only once its ten-minute window ope
   const schedule = load('src/services/schedule.ts', { './http': {} });
   const { nfcAttendanceChoices } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
   const session = { scheduleId: 42, classId: 1, studentId: 7, startTime: '2026-11-26 00:05:00', endTime: '2026-11-26 01:00:00' };
-  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 54)).length, 0);
-  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 55)).length, 1);
+  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 34)).length, 0);
+  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 35)).length, 1);
 });
 
 test('attendance availability follows the ten-minute boundary and the end time for the current student', () => {
@@ -150,10 +150,10 @@ test('attendance availability follows the ten-minute boundary and the end time f
   const { isNfcAttendanceAvailable } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
   const regular = { scheduleId: 10, classId: 1, studentId: 7, startTime: '2026-11-25 15:00:00', endTime: '2026-11-25 16:00:00' };
   const makeup = { ...regular, scheduleId: 42, startTime: '2026-11-26 00:05:00', endTime: '2026-11-26 01:00:00' };
-  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 14, 49, 59)), false);
-  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 14, 50)), true);
-  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 16, 0)), true);
-  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 16, 0, 1)), false);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 14, 29, 59)), false);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 14, 30)), true);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 15, 30)), true);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 15, 30, 1)), false);
   assert.equal(isNfcAttendanceAvailable([regular], 1, 8, new Date(2026, 10, 25, 15, 0)), false);
   assert.equal(isNfcAttendanceAvailable([regular], 2, 7, new Date(2026, 10, 25, 15, 0)), false);
   assert.equal(isNfcAttendanceAvailable([makeup], 1, 7, new Date(2026, 10, 25, 23, 55)), true);
