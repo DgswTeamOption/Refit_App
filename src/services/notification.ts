@@ -1,6 +1,26 @@
 import { request, withRequestTimeout } from './http';
 
 export type ServerNotification = { notificationId: number; message: string; notificationType: string; createdAt: string; isRead: boolean };
+// Unknown or missing types remain readable when the server adds a new kind of notification.
+export function notificationTitle(type: unknown): string {
+  switch (type) {
+    case 'MAKEUP_PROPOSED': return '보강 신청';
+    case 'MAKEUP_APPROVED': return '보강 승인';
+    case 'MAKEUP_REJECTED': return '보강 거절';
+    case 'NOTICE_CREATED': return '새 공지';
+    case 'SCHEDULE_CHANGED': return '일정 변경';
+    case 'MAKEUP_CANCELLED': return '보강 취소';
+    case 'ABSENCE_REQUESTED': return '결석 신청';
+    case 'ABSENCE_APPROVED': return '결석 승인';
+    case 'ABSENCE_REJECTED': return '결석 거절';
+    case 'ABSENCE_CANCELLED': return '결석 취소';
+    case 'CLASS_JOINED': return '수업 참여';
+    case 'CLASS_LEFT': return '수업 탈퇴';
+    case 'MAKEUP_REMINDER': return '보강 시작 안내';
+    case 'ATTENDANCE_MISSING': return '무단결석';
+    default: return '알림';
+  }
+}
 export type NotificationPage = { content: ServerNotification[]; number: number; last: boolean };
 export function validateNotificationPage(value: unknown, expectedPage?: number): NotificationPage {
   if (!value || typeof value !== 'object') throw new Error('알림 목록을 확인할 수 없어요.');

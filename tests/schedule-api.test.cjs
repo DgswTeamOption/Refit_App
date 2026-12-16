@@ -19,7 +19,7 @@ if (originalApiUrl !== undefined) process.env.EXPO_PUBLIC_API_URL = originalApiU
 const schedule = loadTypeScript('src/services/schedule.ts', { './http': http });
 const { scheduleApi, scheduleRequest, parseServerDate, scheduleDates, studentScheduleDates, scheduleAccessibility, validateScheduleList, groupSchedulesByStudentAndDay } = schedule;
 const { emailApi } = loadTypeScript('src/services/email.ts', { './http': http });
-const { notificationApi, validateNotificationPage, mergeNotificationItems } = loadTypeScript('src/services/notification.ts', { './http': http });
+const { notificationApi, notificationTitle, validateNotificationPage, mergeNotificationItems } = loadTypeScript('src/services/notification.ts', { './http': http });
 const { absenceApi, absenceRequest, absenceStatusLabel, isPastAbsenceDate, validateAbsenceList } = loadTypeScript('src/services/absence.ts', { './http': http });
 const { classroomApi, classroomRequest, classroomCalendarDates, loadClassCalendarDates, ClassroomTimeoutError } = loadTypeScript('src/services/classroom.ts', { './http': http, './schedule': schedule });
 const { userApi } = loadTypeScript('src/services/user.ts', { './http': http, 'react-native': { Platform: { OS: 'ios' } } });
@@ -491,6 +491,22 @@ test('absence requests use the server date field and authenticated action endpoi
   } finally { global.fetch = originalFetch; }
 });
 
+
+test('notification names select the right title and unknown types remain readable', () => {
+  const titles = {
+    MAKEUP_PROPOSED: '보강 신청', MAKEUP_APPROVED: '보강 승인', MAKEUP_REJECTED: '보강 거절',
+    NOTICE_CREATED: '새 공지', SCHEDULE_CHANGED: '일정 변경', MAKEUP_CANCELLED: '보강 취소',
+    ABSENCE_REQUESTED: '결석 신청', ABSENCE_APPROVED: '결석 승인', ABSENCE_REJECTED: '결석 거절',
+    ABSENCE_CANCELLED: '결석 취소', CLASS_JOINED: '수업 참여', CLASS_LEFT: '수업 탈퇴',
+    MAKEUP_REMINDER: '보강 시작 안내', ATTENDANCE_MISSING: '무단결석',
+  };
+  for (const [type, title] of Object.entries(titles)) assert.equal(notificationTitle(type), title);
+  for (const type of ['FUTURE_TYPE', '__proto__', '3', null, undefined]) assert.equal(notificationTitle(type), '알림');
+  const page = { content: [{ notificationId: 1, message: '서버 메시지', notificationType: 'FUTURE_TYPE', isRead: false }], number: 0, last: true };
+  const item = validateNotificationPage(page).content[0];
+  assert.equal(notificationTitle(item.notificationType), '알림');
+  assert.equal(item.message, '서버 메시지');
+});
 
 test('notification lists reject malformed items and pagination', () => {
   const page = { content: [{ notificationId: 8, message: '새 알림', isRead: false }], number: 0, last: true };
