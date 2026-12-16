@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSession } from '../auth/Session';
 
 type Page = 'about' | 'faq' | 'terms' | 'privacy';
 const titles: Record<Page, string> = { about: '서비스 소개', faq: 'FAQ', terms: '이용약관', privacy: '개인정보 처리방침' };
@@ -41,11 +42,12 @@ const privacy = [
 ];
 
 export function PublicPage({ page }: { page: Page }) {
+  const { session, localUser } = useSession();
   const [expandedQuestion, setExpandedQuestion] = useState<string | null>(null);
   return <SafeAreaView edges={['top', 'bottom']} style={styles.safe}>
     <View style={styles.header}>
-      <Pressable accessibilityRole="link" accessibilityLabel="로그인으로 이동" onPress={() => router.replace('/')}><Image source={require('../../assets/figma/logo.svg')} style={styles.logo} contentFit="contain" /></Pressable>
-      <View style={styles.headerActions}><Pressable onPress={() => router.replace('/')} accessibilityRole="link"><Text style={styles.login}>로그인</Text></Pressable><Pressable onPress={() => router.replace('/signup')} style={styles.signup} accessibilityRole="link"><Text style={styles.signupText}>회원가입</Text></Pressable></View>
+      <Pressable accessibilityRole="link" accessibilityLabel={session || localUser ? "내 정보로 돌아가기" : "로그인으로 이동"} onPress={() => session || localUser ? router.replace('/profile') : router.replace('/')}><Image source={require('../../assets/figma/logo.svg')} style={styles.logo} contentFit="contain" /></Pressable>
+      <View style={styles.headerActions}>{session || localUser ? <Pressable onPress={() => router.canGoBack() ? router.back() : router.replace('/profile')} accessibilityRole="button"><Text style={styles.login}>뒤로</Text></Pressable> : <><Pressable onPress={() => router.replace('/')} accessibilityRole="link"><Text style={styles.login}>로그인</Text></Pressable><Pressable onPress={() => router.replace('/signup')} style={styles.signup} accessibilityRole="link"><Text style={styles.signupText}>회원가입</Text></Pressable></>}</View>
     </View>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <Text style={styles.title}>{titles[page]}</Text>
