@@ -137,23 +137,26 @@ test('NFC attendance uses only IDs returned by the schedule list, including make
   assert.deepEqual(body, { token: 'tag', schedule_id: 42 });
 });
 
-test('attendance includes a next-day session only once its ten-minute window opens', () => {
+test('attendance includes a next-day session only once its one-hour window opens', () => {
   const schedule = load('src/services/schedule.ts', { './http': {} });
   const { nfcAttendanceChoices } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
   const session = { scheduleId: 42, classId: 1, studentId: 7, startTime: '2026-11-26 00:05:00', endTime: '2026-11-26 01:00:00' };
-  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 34)).length, 0);
-  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 35)).length, 1);
+  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 4)).length, 0);
+  assert.equal(nfcAttendanceChoices([session], 1, 7, new Date(2026, 10, 25, 23, 5)).length, 1);
+  const previous = { ...session, startTime: '2026-11-25 23:30:00', endTime: '2026-11-25 23:45:00' };
+  assert.equal(nfcAttendanceChoices([previous], 1, 7, new Date(2026, 10, 26, 0, 15)).length, 1);
+  assert.equal(nfcAttendanceChoices([previous], 1, 7, new Date(2026, 10, 26, 0, 30, 1)).length, 0);
 });
 
-test('attendance availability follows the ten-minute boundary and the end time for the current student', () => {
+test('attendance availability follows the one-hour boundary for the current student', () => {
   const schedule = load('src/services/schedule.ts', { './http': {} });
   const { isNfcAttendanceAvailable } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
   const regular = { scheduleId: 10, classId: 1, studentId: 7, startTime: '2026-11-25 15:00:00', endTime: '2026-11-25 16:00:00' };
   const makeup = { ...regular, scheduleId: 42, startTime: '2026-11-26 00:05:00', endTime: '2026-11-26 01:00:00' };
-  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 14, 29, 59)), false);
-  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 14, 30)), true);
-  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 15, 30)), true);
-  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 15, 30, 1)), false);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 13, 59, 59)), false);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 14, 0)), true);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 16, 0)), true);
+  assert.equal(isNfcAttendanceAvailable([regular], 1, 7, new Date(2026, 10, 25, 16, 0, 1)), false);
   assert.equal(isNfcAttendanceAvailable([regular], 1, 8, new Date(2026, 10, 25, 15, 0)), false);
   assert.equal(isNfcAttendanceAvailable([regular], 2, 7, new Date(2026, 10, 25, 15, 0)), false);
   assert.equal(isNfcAttendanceAvailable([makeup], 1, 7, new Date(2026, 10, 25, 23, 55)), true);
@@ -188,7 +191,7 @@ test('cancelling attendance enables NFC again only within the attendance window'
   const now = new Date(2026, 10, 25, 15, 0);
   assert.equal(isNfcAttendanceAvailable([session], 1, 7, now, completedAttendanceIds([attendance], 1, 7)), false);
   assert.equal(isNfcAttendanceAvailable([session], 1, 7, now, completedAttendanceIds([], 1, 7)), true);
-  assert.equal(isNfcAttendanceAvailable([session], 1, 7, new Date(2026, 10, 25, 15, 30, 1), completedAttendanceIds([], 1, 7)), false);
+  assert.equal(isNfcAttendanceAvailable([session], 1, 7, new Date(2026, 10, 25, 16, 0, 1), completedAttendanceIds([], 1, 7)), false);
 });
 
 test('a stalled NFC write reports an uncertain result and releases the reader', async () => {
