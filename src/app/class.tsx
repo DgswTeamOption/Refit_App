@@ -230,7 +230,7 @@ export default function ClassPage() {
     confirmedAttendance={studentAttendance}
     onCancelAttendance={localId === undefined && !teacher && token && id ? async scheduleId => {
       const numericId = Number(scheduleId);
-      if (!studentAttendance.some(item => item.schedule_id === numericId && (item.status === 'PRESENT' || item.status === 'LATE'))) throw new Error('출석 내역을 다시 확인해주세요.');
+      if (!Number.isSafeInteger(numericId) || numericId <= 0) throw new Error('출석 내역을 다시 확인해주세요.');
       try {
         await attendanceApi.cancel(id, numericId, token);
         setConfirmedAttendance(previous => previous.filter(item => !(item.class_id === id && item.student_id === studentId && item.schedule_id === numericId)));
