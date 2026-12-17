@@ -17,6 +17,10 @@ test('chatbot validates each response type including empty and omitted null data
   const student = { studentId: 2, classId: 4, name: '학생', className: '수학', absenceCount: 3, makeupCount: 1 };
   assert.equal(validateChatbotResponse({ type: 'STUDENT', message: '찾았어요', data: [student] }).data[0].name, '학생');
   assert.equal(validateChatbotResponse({ type: 'GUIDE', message: '안내' }).type, 'GUIDE');
+  assert.deepEqual(validateChatbotResponse({ type: 'AI_CHAT', message: '첫 줄\n둘째 줄', data: null }), { type: 'AI_CHAT', message: '첫 줄\n둘째 줄', data: null });
+  assert.equal(validateChatbotResponse({ type: 'AI_CHAT', message: '답변' }).message, '답변');
+  assert.throws(() => validateChatbotResponse({ type: 'AI_CHAT', message: '답변', data: {} }));
+  assert.deepEqual(validateChatbotResponse({ type: 'UNPROPOSED_STUDENTS', message: '없어요', data: [] }).data, []);
   assert.deepEqual(validateChatbotResponse({ type: 'RECOMMEND_TIME', message: '없어요', data: [] }).data, []);
   assert.equal(validateChatbotResponse({ type: 'MONTHLY_STATUS', message: '현황', data: { year: 2026, month: 11, absenceCount: 1, makeupCount: 2, pendingMakeupCount: 0 } }).data.month, 11);
   assert.throws(() => validateChatbotResponse({ type: 'STUDENT', message: 'x', data: [{ name: '학생' }] }));
@@ -30,13 +34,25 @@ test('chatbot sends trimmed question and optional class scope with bearer token'
   try {
     await queryChatbot(' 이번달 현황 ', 'secret');
     await queryChatbot('보강 추천', 'secret', 9);
-    assert.equal(new URL(calls[0].url).pathname, '/api/chatbot/query');
+    assert.equal(new URL(calls[0].url).pathname, '/api/chatbot/chat');
     assert.deepEqual(JSON.parse(calls[0].options.body), { message: '이번달 현황' });
     assert.deepEqual(JSON.parse(calls[1].options.body), { message: '보강 추천', classId: 9 });
     assert.equal(calls[0].options.headers.get('Authorization'), 'Bearer secret');
     await assert.rejects(queryChatbot('  ', 'secret'));
     await assert.rejects(queryChatbot('a'.repeat(201), 'secret'));
     await assert.rejects(queryChatbot('추천', 'secret', -1));
+  } finally { global.fetch = oldFetch; }
+});
+
+test('chatbot accepts AI chat messages from the new endpoint', async () => {
+  const oldFetch = global.fetch;
+  global.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, '/api/chatbot/chat');
+    assert.deepEqual(JSON.parse(options.body), { message: '학생 현황' });
+    return { ok: true, status: 200, text: async () => JSON.stringify({ success: true, data: { type: 'AI_CHAT', message: '첫 줄\n둘째 줄', data: null } }) };
+  };
+  try {
+    assert.deepEqual(await queryChatbot('학생 현황', 'secret'), { type: 'AI_CHAT', message: '첫 줄\n둘째 줄', data: null });
   } finally { global.fetch = oldFetch; }
 });
 
