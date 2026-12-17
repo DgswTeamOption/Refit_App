@@ -19,5 +19,6 @@ export const attendanceApi = {
   mine: (id: number, year: number, month: number, token: string) => read<Attendance[]>(`/api/class/attendance/${id}/me?year=${year}&month=${month}`, token),
   list: (id: number, date: string, token: string) => read<AttendanceRow[]>(`/api/class/attendance/${id}?date=${date}`, token),
   stats: (id: number, year: number, month: number, token: string) => read<AttendanceStats[]>(`/api/class/attendance/stats/${id}?year=${year}&month=${month}`, token),
+  cancel: (id: number, scheduleId: number, token: string) => withRequestTimeout(signal => request<void>(`/api/class/attendance/${id}/${scheduleId}`, { method: 'DELETE', signal }, token), 20000, () => new Error('출석 취소 결과를 확인하지 못했어요. 출석 내역을 확인해주세요.')),
   set: (id: number, scheduleId: number, status: 'PRESENT' | 'ABSENT', token: string) => request<Attendance>(`/api/class/attendance/${id}/${scheduleId}`, { method: 'PATCH', ...jsonBody({ status }) }, token),
 };

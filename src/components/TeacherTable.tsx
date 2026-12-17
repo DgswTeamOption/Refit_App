@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-export type TeacherActionLabel = '수정' | '삭제' | '출석' | '결석' | '승인' | '거절';
+export type TeacherActionLabel = '수정' | '삭제' | '출석' | '출석 취소' | '결석' | '승인' | '거절';
 export type TeacherCell = string | { label: string; tone: 'neutral' | 'blue' | 'red' };
 export type TeacherRow = { id: string; cells: TeacherCell[]; actions?: TeacherActionLabel[]; reasonDetail?: string };
 export type TeacherAction = (rowId: string, action: TeacherActionLabel) => Promise<void> | void;

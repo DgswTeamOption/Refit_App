@@ -608,6 +608,19 @@ test('absence lists reject records for another class or student', () => {
   assert.throws(() => validateAbsenceList([{ ...own, status: 'UNKNOWN' }], 7, 3));
 });
 
+test('attendance cancellation uses the schedule and authenticated DELETE', async () => {
+  const { attendanceApi } = loadTypeScript('src/services/classFeatures.ts', { './http': http });
+  const originalFetch = global.fetch;
+  global.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, '/api/class/attendance/4/9');
+    assert.equal(options.method, 'DELETE');
+    assert.equal(options.headers.get('Authorization'), 'Bearer token');
+    return { ok: true, status: 200, text: async () => JSON.stringify({ success: true }) };
+  };
+  try { await attendanceApi.cancel(4, 9, 'token'); }
+  finally { global.fetch = originalFetch; }
+});
+
 test('new class, notice, attendance, makeup and notification calls follow their contracts', async () => {
   const { noticeApi, attendanceApi } = loadTypeScript('src/services/classFeatures.ts', { './http': http });
   const { makeupApi } = loadTypeScript('src/services/makeup.ts', { './http': http });
