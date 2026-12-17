@@ -180,6 +180,17 @@ test('completed attendance is scoped to the student and session while another se
   assert.equal(completedAttendanceIds([{ ...confirmed, status: 'ABSENT' }], 1, 7).has(10), false);
 });
 
+test('cancelling attendance enables NFC again only within the attendance window', () => {
+  const schedule = load('src/services/schedule.ts', { './http': {} });
+  const { completedAttendanceIds, isNfcAttendanceAvailable } = load('src/services/nfcAttendance.ts', { './schedule': schedule });
+  const session = { scheduleId: 10, classId: 1, studentId: 7, startTime: '2026-11-25 15:00:00', endTime: '2026-11-25 16:00:00' };
+  const attendance = { id: 100, class_id: 1, student_id: 7, schedule_id: 10, attendance_date: '2026-11-25', status: 'PRESENT' };
+  const now = new Date(2026, 10, 25, 15, 0);
+  assert.equal(isNfcAttendanceAvailable([session], 1, 7, now, completedAttendanceIds([attendance], 1, 7)), false);
+  assert.equal(isNfcAttendanceAvailable([session], 1, 7, now, completedAttendanceIds([], 1, 7)), true);
+  assert.equal(isNfcAttendanceAvailable([session], 1, 7, new Date(2026, 10, 25, 15, 30, 1), completedAttendanceIds([], 1, 7)), false);
+});
+
 test('a stalled NFC write reports an uncertain result and releases the reader', async () => {
   const { service, calls, manager } = nativeFixture();
   manager.ndefHandler.writeNdefMessage = () => new Promise(() => {});
