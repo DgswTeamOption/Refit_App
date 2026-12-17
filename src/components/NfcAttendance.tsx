@@ -35,6 +35,7 @@ export function NfcAttendance({ classId, confirmedAttendance = [], onComplete }:
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
+  const [availabilityError, setAvailabilityError] = useState('');
   const [availability, setAvailability] = useState<{ token: string; studentId: number; classId: number; schedules: Schedule[]; attendance: Attendance[] } | null>(null);
   const working = useRef(false);
   const activeScan = useRef<AbortController | null>(null);
@@ -47,9 +48,9 @@ export function NfcAttendance({ classId, confirmedAttendance = [], onComplete }:
     const sequence = ++availabilitySequence.current;
     try {
       const result = await loadAvailability(classId, studentId, token);
-      if (focused.current && sequence === availabilitySequence.current) setAvailability({ token, studentId, classId, ...result });
+      if (focused.current && sequence === availabilitySequence.current) { setAvailability({ token, studentId, classId, ...result }); setAvailabilityError(''); }
     } catch {
-      if (focused.current && sequence === availabilitySequence.current) setAvailability(null);
+      if (focused.current && sequence === availabilitySequence.current) { setAvailability(null); setAvailabilityError('일정 또는 출석 내역을 불러오지 못했어요.'); }
     }
   }, [classId, token, studentId]);
   useFocusEffect(useCallback(() => { focused.current = true; setBusy(working.current); if (!working.current) setScanning(false); return () => { focused.current = false; activeScan.current?.abort(); }; }, []));
@@ -116,9 +117,10 @@ export function NfcAttendance({ classId, confirmedAttendance = [], onComplete }:
 
   return <>
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !available, busy }} disabled={busy || !available} onPress={show} style={[styles.button, available && !busy && styles.availableButton]}><Text style={[styles.buttonText, available && !busy && styles.availableButtonText]}>{busy ? '처리 중...' : 'NFC 태그하기'}</Text></Pressable>
+    {!!availabilityError && <Pressable accessibilityRole="button" onPress={() => void refreshAvailability()}><Text style={styles.retry}>{availabilityError} 다시 시도</Text></Pressable>}
     <Text style={styles.notice}>출석은 수업 시작 1시간 전부터 시작 1시간 후까지 가능해요. 시작 10분 후부터는 지각으로 처리돼요.</Text>
     <Modal transparent visible={open} onRequestClose={() => setOpen(false)}><View style={styles.overlay}><View style={styles.dialog}><Text style={styles.title}>출석할 수업을 선택해주세요</Text><Text style={styles.notice}>정규 수업과 보강 시간을 확인한 뒤 선택해주세요.</Text><ScrollView style={styles.options}>{items.map(item => <Pressable accessibilityRole="button" key={item.key} style={styles.option} onPress={() => void scan(item)}><Text>{item.label}</Text></Pressable>)}</ScrollView><Pressable accessibilityRole="button" onPress={() => setOpen(false)}><Text style={styles.cancel}>취소</Text></Pressable></View></View></Modal>
     {Platform.OS === 'android' && <Modal transparent visible={scanning} onRequestClose={() => activeScan.current?.abort()}><View style={styles.overlay}><View style={styles.dialog}><ActivityIndicator size="large" color="#0099ff" /><Text style={styles.scanTitle}>출석 태그를 대주세요</Text><Text style={styles.notice}>휴대폰 뒷면을 태그에 가까이 대고 잠시 유지해주세요.</Text><Pressable accessibilityRole="button" onPress={() => activeScan.current?.abort()}><Text style={styles.cancel}>취소</Text></Pressable></View></View></Modal>}
   </>;
 }
-const styles = StyleSheet.create({ button: { marginTop: 8, height: 42, borderRadius: 8, backgroundColor: '#f1f1f1', justifyContent: 'center', alignItems: 'center' }, availableButton: { backgroundColor: '#0099ff' }, buttonText: { color: '#555', fontWeight: '700' }, availableButtonText: { color: '#fff' }, overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#0006' }, dialog: { padding: 20, borderRadius: 12, backgroundColor: '#fff' }, title: { fontWeight: '700', fontSize: 16 }, scanTitle: { fontWeight: '700', fontSize: 16, marginTop: 16, textAlign: 'center' }, notice: { color: '#777', marginTop: 10, lineHeight: 20 }, options: { maxHeight: 300 }, option: { paddingVertical: 14 }, cancel: { color: '#777', paddingTop: 8 } });
+const styles = StyleSheet.create({ retry: { color: '#d33', fontSize: 12, marginTop: 10 }, button: { marginTop: 8, height: 42, borderRadius: 8, backgroundColor: '#f1f1f1', justifyContent: 'center', alignItems: 'center' }, availableButton: { backgroundColor: '#0099ff' }, buttonText: { color: '#555', fontWeight: '700' }, availableButtonText: { color: '#fff' }, overlay: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#0006' }, dialog: { padding: 20, borderRadius: 12, backgroundColor: '#fff' }, title: { fontWeight: '700', fontSize: 16 }, scanTitle: { fontWeight: '700', fontSize: 16, marginTop: 16, textAlign: 'center' }, notice: { color: '#777', marginTop: 10, lineHeight: 20 }, options: { maxHeight: 300 }, option: { paddingVertical: 14 }, cancel: { color: '#777', paddingTop: 8 } });
