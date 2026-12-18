@@ -8,7 +8,7 @@ import type { ClassSummary } from './ClassCards';
 type Conversation = { id: number; question: string; classId?: number; className?: string; answer?: ChatbotResponse; error?: string; chooseClass?: boolean };
 type RequestScope = { classId?: number; className?: string };
 const suggestions = [
-  { title: '학생 개인 정보 한눈에 보기', question: '' },
+  { title: '학생 개인 정보 한눈에 보기', question: '학생 개인 정보' },
   { title: '이번 달 결석·보강 현황', question: '이번달 현황' },
   { title: '보강 시간을 제안하지 않은 학생', question: '미제안 학생' },
   { title: '보강 시간 추천받기', question: '보강 시간 추천' },
@@ -67,8 +67,8 @@ export function RefitChatbot({ token, classes, initialOpen = false, onClose, cla
   const openClassChooser = useCallback(() => setClassChooser(true), []);
   const chooseSuggestion = (question: string) => {
     if (busy) return;
-    if (question) void submit(question);
-    else { setStudentPrompt(true); inputRef.current?.focus(); }
+    void submit(question);
+    if (question === '학생 개인 정보') { setStudentPrompt(true); inputRef.current?.focus(); }
   };
   return <>
     {!onClose && <Pressable accessibilityRole="button" accessibilityLabel="Refit AI 열기" onPress={() => setOpen(true)} style={[styles.launcher, { bottom: Math.max(insets.bottom, 12) + 20 }]}><Image source={require('../../assets/figma/chatbot/launcher.svg')} style={styles.launcherImage} contentFit="contain" /></Pressable>}
