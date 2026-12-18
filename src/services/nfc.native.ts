@@ -1,5 +1,18 @@
 import { Platform } from 'react-native';
 
+type NfcModule = typeof import('react-native-nfc-manager');
+
+// 동적 import()는 개발 중에 Metro에서 코드를 따로 내려받아서, 폰과 Metro 연결이 끊기면 실패한다.
+// require로 앱 번들에 같이 넣고, 실패하면 실제 원인을 로그로 남긴다.
+function loadNfc(): NfcModule | null {
+  try {
+    return require('react-native-nfc-manager') as NfcModule;
+  } catch (error) {
+    console.warn('[nfc] react-native-nfc-manager 로드 실패', error);
+    return null;
+  }
+}
+
 async function nfcStep<T>(operation: Promise<T>, ms: number, message: string, signal?: AbortSignal): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let cancel: (() => void) | undefined;
@@ -14,7 +27,7 @@ async function nfcStep<T>(operation: Promise<T>, ms: number, message: string, si
 }
 
 export async function checkNfcWriteSupport(): Promise<void> {
-  const nfc = await import('react-native-nfc-manager').catch(() => null);
+  const nfc = loadNfc();
   if (!nfc) throw new Error('NFC는 NFC 기능이 포함된 개발 빌드에서 사용할 수 있어요.');
   await nfc.default.start();
   if (!await nfc.default.isSupported()) throw new Error('이 기기는 NFC를 지원하지 않아요.');
@@ -27,7 +40,9 @@ export async function writeAttendanceUrl(url: string, signal?: AbortSignal): Pro
   const checkCancelled = () => { if (signal?.aborted) throw new Error('태그 인식을 취소했어요.'); };
   checkCancelled();
   await checkNfcWriteSupport();
-  const { default: manager, Ndef, NdefStatus, NfcTech, NfcAdapter } = await import('react-native-nfc-manager');
+  const loaded = loadNfc();
+  if (!loaded) throw new Error('NFC는 NFC 기능이 포함된 개발 빌드에서 사용할 수 있어요.');
+  const { default: manager, Ndef, NdefStatus, NfcTech, NfcAdapter } = loaded;
   checkCancelled();
   const bytes = Ndef.encodeMessage([Ndef.uriRecord(url)]);
   let requested = false;
@@ -68,7 +83,7 @@ export async function readAttendanceToken(signal?: AbortSignal): Promise<string>
   const cancel = () => { void stop(); };
   try {
     checkCancelled();
-    const nfc = await import('react-native-nfc-manager').catch(() => null);
+    const nfc = loadNfc();
     if (!nfc) throw new Error('NFC는 개발 빌드에서만 사용할 수 있어요. (Expo Go 미지원)');
     const { Ndef, NfcTech, NfcAdapter } = nfc;
     NfcManager = nfc.default;
