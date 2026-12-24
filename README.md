@@ -1,4 +1,8 @@
-# Refit 앱
+<p align="center">
+  <img src="https://raw.githubusercontent.com/DgswTeamOption/Refit_Web/main/public/refit-share.jpg" alt="Refit" width="100%">
+</p>
+
+# Refit App
 
 학원의 수업 일정, 출결, 결석, 보강을 학생과 선생님이 함께 관리하는 모바일 앱입니다. Option 팀이 만들었고, React Native, TypeScript, Expo(SDK 58), Expo Router를 사용합니다.
 
