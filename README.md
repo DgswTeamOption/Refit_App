@@ -31,13 +31,13 @@
 
 ## 시작하기
 
-### 준비물
+### 준비
 
 - Node.js와 npm
 - iOS 로컬 빌드: macOS와 Xcode
 - Android 로컬 빌드: Android Studio와 에뮬레이터 또는 실기기
 
-### 설치와 실행
+### 설치/실행
 
 Google 로그인과 NFC 때문에 Expo Go 대신 개발 빌드를 사용합니다.
 
@@ -55,7 +55,7 @@ npm start
 
 `npm run web`으로 웹에서도 화면을 볼 수 있지만 NFC 출석과 Google 로그인은 사용할 수 없습니다.
 
-### 검사와 테스트
+### 검사/테스트
 
 ```sh
 npm run lint        # ESLint
